@@ -39,10 +39,13 @@ def function_body(source, signature):
 
 
 board = text("include/board_config.h")
-require(re.search(r"I2S_DIN\s*=\s*10\s*;", board) is not None, "ES7210 DIN must be GPIO10")
-require(re.search(r"I2S_MCLK\s*=\s*42\s*;", board) is not None, "shared MCLK must be GPIO42")
-require(re.search(r"I2S_BCLK\s*=\s*9\s*;", board) is not None, "shared BCLK must be GPIO9")
-require(re.search(r"I2S_LRCK\s*=\s*45\s*;", board) is not None, "shared LRCK must be GPIO45")
+require(re.search(r"I2S_DIN\s*=\s*10\s*;", board) is not None, "ES8311 DIN must be GPIO10")
+require(re.search(r"I2S_DOUT\s*=\s*8\s*;", board) is not None, "ES8311 DOUT must be GPIO8")
+require(re.search(r"I2S_MCLK\s*=\s*16\s*;", board) is not None, "ES8311 MCLK must be GPIO16")
+require(re.search(r"I2S_BCLK\s*=\s*9\s*;", board) is not None, "ES8311 BCLK must be GPIO9")
+require(re.search(r"I2S_LRCK\s*=\s*45\s*;", board) is not None, "ES8311 LRCK must be GPIO45")
+require(re.search(r"LCD_BL\s*=\s*42\s*;", board) is not None, "backlight must be GPIO42")
+require(re.search(r"PIN_BOOT\s*=\s*0\s*;", board) is not None, "boot key must be GPIO0")
 
 audio_h = text("include/audio.h")
 for declaration in ("audioEnterSafeSilence", "audioRestorePlayback"):

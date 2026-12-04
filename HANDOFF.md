@@ -1,7 +1,10 @@
-# HANDOFF — Lyrebird for Waveshare ESP32-S3-Touch-AMOLED-2.16
+# HANDOFF — Lyrebird for SpotPear ESP32-S3-AI-1.54-MUMA
 
-Current state only. This edition intentionally supports one board and drops Fire/CoreS3,
-M5Unified and their media/flasher variants.
+Current target is the SpotPear 1.54 inch board (ST7789 240×240, ES8311, CST816, boot on
+GPIO0). The notes below the hardware section describe the earlier Waveshare 2.16 port and
+are not the pinout of this board.
+
+This edition supports one board.
 
 ## Frozen sources
 

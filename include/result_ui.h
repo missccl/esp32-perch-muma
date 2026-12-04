@@ -4,17 +4,19 @@
 
 #include "bird_cache.h"
 
-constexpr int16_t RESULT_HEADER_H = 184;
-constexpr int16_t RESULT_LEFT_WIDTH = 264;
-constexpr int16_t RESULT_STICKER_SIZE = 160;
+// 240 × 240 SpotPear panel. Header keeps the name beside a smaller sticker;
+// the song animation and the confidence footer share the rest of the square.
+constexpr int16_t RESULT_HEADER_H = 108;
+constexpr int16_t RESULT_LEFT_WIDTH = 148;
+constexpr int16_t RESULT_STICKER_SIZE = 72;
 constexpr int16_t RESULT_STICKER_SOURCE_SIZE = 224;
-constexpr int16_t RESULT_STICKER_X = 298;
-constexpr int16_t RESULT_STICKER_Y = 12;
+constexpr int16_t RESULT_STICKER_X = 160;
+constexpr int16_t RESULT_STICKER_Y = 16;
 constexpr int16_t RESULT_ANIMATION_X = 1;
-constexpr int16_t RESULT_ANIMATION_Y = 200;
-constexpr int16_t RESULT_ANIMATION_W = 478;
-constexpr int16_t RESULT_ANIMATION_H = 232;
-constexpr int16_t RESULT_FOOTER_Y = 440;
+constexpr int16_t RESULT_ANIMATION_Y = 124;
+constexpr int16_t RESULT_ANIMATION_W = 238;
+constexpr int16_t RESULT_ANIMATION_H = 68;
+constexpr int16_t RESULT_FOOTER_Y = 200;
 constexpr int16_t RESULT_FOOTER_H = 40;
 static_assert(RESULT_ANIMATION_Y - RESULT_HEADER_H >= 16,
               "animation needs a generous gap below the header");

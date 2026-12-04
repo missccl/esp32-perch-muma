@@ -1,4 +1,4 @@
-// Lyrebird + BirdNET on Waveshare ESP32-S3-Touch-AMOLED-2.16.
+// Lyrebird + BirdNET on SpotPear ESP32-S3-AI-1.54-MUMA.
 #include <Arduino.h>
 
 #include "app_birdnet.h"
@@ -16,10 +16,10 @@
 void setup() {
     Serial.setRxBufferSize(4096);
     Serial.begin(115200);
-    Serial.println("Lyrebird + BirdNET starting on Waveshare ESP32-S3-Touch-AMOLED-2.16");
+    Serial.println("Lyrebird + BirdNET starting on SpotPear ESP32-S3 1.54 MUMA");
 
-    if (!boardDisplayBegin()) Serial.println("display: CO5300 init failed");
-    if (!boardPowerBegin()) Serial.println("power: AXP2101 not found; shutdown disabled");
+    if (!boardDisplayBegin()) Serial.println("display: ST7789 init failed");
+    if (!boardPowerBegin()) Serial.println("power: side key is a hardware latch; shutdown disabled");
 
     buttonsBegin();
     chineseTextBegin();

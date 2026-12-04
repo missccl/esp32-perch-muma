@@ -3,6 +3,7 @@
 
 #include <Arduino.h>
 #include <ESP_I2S.h>
+#include <Wire.h>
 #include <string.h>
 
 #include "board_config.h"
@@ -109,6 +110,7 @@ void audioInit() {
 
     pinMode(board::PA_CTRL, OUTPUT);
     digitalWrite(board::PA_CTRL, LOW);
+    Wire.begin(board::IIC_SDA, board::IIC_SCL);
 
     const bool i2sOk = startPlaybackBus();
     if (!i2sOk) {

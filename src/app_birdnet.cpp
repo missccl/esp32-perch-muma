@@ -7,6 +7,8 @@
 #include "bird_cache.h"
 #include "bird_data.h"
 #include "birdnet_link.h"
+#include "board_config.h"
+#include "buttons.h"
 #include "chorus.h"
 #include "display.h"
 #include "galaxy.h"
@@ -16,7 +18,6 @@
 
 namespace {
 AppBirdnetState s_state = RADAR_IDLE;
-bool s_buttonDown = false;
 uint32_t s_inferStarted = 0;
 uint32_t s_recordStarted = 0;
 uint32_t s_lastFrame = 0;
@@ -140,9 +141,8 @@ void appBirdnetSetup() {
     audioSetVolume(BIRDNET_RESULT_VOLUME);
     audioEnterSafeSilence();
     linkInit();
-    pinMode(18, INPUT_PULLUP);
-    s_buttonDown = digitalRead(18) == LOW;
-    Serial.printf("app: GPIO18 initial level=%d\n", digitalRead(18));
+    pinMode(board::PIN_BOOT, INPUT_PULLUP);
+    Serial.printf("app: boot GPIO%d initial level=%d\n", board::PIN_BOOT, digitalRead(board::PIN_BOOT));
     setState(RADAR_IDLE);
 }
 
@@ -169,12 +169,22 @@ void appBirdnetButton() {
 void appBirdnetLoop() {
     chorusTick();
     linkService();
-    const bool down = digitalRead(18) == LOW;
-    if (down && !s_buttonDown) {
-        Serial.printf("app: GPIO18 falling edge, state=%d\n", (int)s_state);
+    buttonsUpdate();
+    // BOOT is the record key. Touch is the second key: on a result it switches
+    // chorus and solo, and everywhere else it does the same record click.
+    if (btnWasPressed(BTN_BOOT)) {
+        Serial.printf("app: boot press, state=%d\n", (int)s_state);
         appBirdnetButton();
     }
-    s_buttonDown = down;
+    if (btnWasPressed(BTN_TOUCH)) {
+        Serial.printf("app: touch press, state=%d\n", (int)s_state);
+        if (s_state == RESULT && s_resultHasSynthesis) {
+            chorusSetMode(chorusMode() == MODE_SOLO ? MODE_CHORUS : MODE_SOLO);
+            Serial.printf("app: mode %s\n", chorusMode() == MODE_SOLO ? "solo" : "chorus");
+        } else {
+            appBirdnetButton();
+        }
+    }
 
     if (s_state == RECORDING && millis() - s_recordStarted >= 30000) {
         finishManualRecording();

@@ -1,57 +1,31 @@
-# Lyrebird 微雪 ESP32-S3-Touch-AMOLED-2.16 版
+# Lyrebird SpotPear ESP32-S3-AI-1.54-MUMA 版
 
-> 口袋里的黎明合唱。此本地烧录页面将 Lyrebird 固件安装到微雪开发板，
-> 通过鸟类鸣管物理模型实时合成 2423 种鸟类。无需音频样本、SD 卡或网络，
-> 完整参数库已编译进固件。
+> 口袋里的小鸟雷达。此烧录页面将 PERCH 固件安装到 SpotPear 1.54 寸开发板。
+> 听声识鸟在电脑上完成，设备用鸣管模型把结果唱出来。两颗按键即可操作。
 
 上游项目：https://github.com/sha5b/M5Stack-Lyrebird
-原浏览器版：https://lyrebird.variable.gallery/
 作者：Shahab Nedaei — https://shahabnedaei.variable.gallery/
 许可证：CC-BY-NC-SA-4.0
 
-## 三个常见误解
+## 硬件
 
-1. **不播放录音。** 每个音符都由 Mindlin–Laje 鸟鸣振荡器实时计算。
-   固件只保存音节参数和校准表，不保存录音。
-2. **不是网络流媒体设备。** 浏览器只负责烧录，安装后开发板可以独立运行。
-3. **画面不是频谱图。** 镜头会跟随正在鸣唱的鸟类，展示其在参数库中的位置。
-   原项目中的扫描频谱图仍保留为编译选项。
+- SpotPear ESP32-S3-AI-1.54-MUMA：ESP32-S3R8、8 MB PSRAM、16 MB 闪存。
+- 240 × 240 ST7789 SPI 屏，背光 GPIO42 低电平点亮。
+- CST816 触摸是第二颗按键。侧面 BOOT 是 GPIO0。另一侧按键是硬件电源锁，不是界面按键。
+- ES8311：MCLK 16、BCLK 9、LRCK 45、DOUT 8、DIN 10、功放 GPIO46。I2C 为 SDA 15、SCL 14。
+- TF 卡为 SPI：SCK 17、MOSI 18、MISO 21、CS 13。
 
-## 硬件与行为
+## 两颗按键
 
-- 微雪 ESP32-S3-Touch-AMOLED-2.16：ESP32-S3R8、8 MB PSRAM、16 MB 闪存。
-- 480 × 480 CO5300 QSPI AMOLED 与 CST9220 电容触摸。
-- ES8311 音频编解码器与扬声器功放：22050 Hz、16 位立体声 PCM，
-  单声道合成复制到左右声道，由独立实时任务渲染。
-- AXP2101 电源管理。暂停一分钟后，固件静音、关闭屏幕并请求关机。
-- A/C 短按切换上一种或下一种鸟类，A/C 长按调节音量；
-  单一鸟类位置短按 B 切换合唱/独奏，长按 B 暂停或恢复。
-
-开机进入**群鸟合唱**：从 12 种鸟类中各选两只，按泊松过程鸣唱，
-约每分钟 34 首，定期更换一批。共有 2424 个位置：群鸟合唱及 2423 个单鸟位置。
-
-## 参数库
-
-- 2423 种鸟类
-- 12724 个音节
-- 2442 首鸣唱
-- 最多 8 个声部，每个音频样本使用 16–64 个欧拉子步
-- 454 × 292 动画区域，使用 265136 字节 PSRAM 帧缓冲
-
-原始录音已由上游项目转换为参数，本仓库不分发录音。
+- BOOT 短按：开始录音、停止录音，或从结果页回到雷达。
+- 触摸短按：在结果页切换合唱 / 独奏；其他状态与 BOOT 相同。
+- 录音短于 3 秒会取消。最长 30 秒自动停止。
 
 ## 构建与烧录
 
-PlatformIO 环境：`waveshare-amoled-2-16`
-构建：`pio run -e waveshare-amoled-2-16`
-上传：`pio run -e waveshare-amoled-2-16 -t upload`
+PlatformIO 环境：`spotpear-muma-1-54`
+构建：`pio run -e spotpear-muma-1-54`
 合并镜像：`./scripts/build-firmware.sh`
 
-网页烧录请使用 Chrome、Edge 或 Opera。按住 BOOT 并重新插拔 USB 或重新上电，
-松开后选择 USB JTAG/serial debug unit。页面会检查芯片，只有匹配的 ESP32-S3 才能安装。
-
-## 验证边界
-
-完整参数库合成器检查已通过，修复了包络起音边界、AM 相位漂移、轮廓折点插值及
-不完整控制块四类精度问题。实机与浏览器验收记录见仓库 HANDOFF.md；
-仅通过编译或主机数学检查，不能证明扬声器、触摸或浏览器烧录正常。
+网页烧录请使用 Chrome、Edge 或 Opera。先用侧面电源键开机，按住 BOOT 并重新插拔 USB，
+松开后选择 USB JTAG/serial debug unit。

@@ -45,7 +45,7 @@ for interface in ("appBirdnetSetup", "appBirdnetLoop", "appBirdnetButton"):
     require(interface in header, f"missing {interface}")
     require(interface in source, f"implementation lacks {interface}")
 require("app: manual record begin" in source and "app: manual record end" in source,
-        "GPIO18 must explicitly start and stop manual DJI capture")
+        "boot and touch must explicitly start and stop manual DJI capture")
 require("app: manual record cancel" in source and "3000" in source,
         "recordings shorter than 3 seconds must cancel before TX")
 require("30000" in source, "manual recording must stop automatically after 30 seconds")
@@ -72,14 +72,17 @@ button = body(source, "void appBirdnetButton")
 require("setState(RADAR_IDLE)" in button, "result button must return to radar without recording")
 require("radarUiReset" in button, "result-to-radar transition must clear old result text and credits")
 require("startAttempt" in button, "button must start a bounded attempt or abort/restart")
-require("finishManualRecording" in button, "second GPIO18 press must stop the current recording")
+require("finishManualRecording" in button, "second press must stop the current recording")
 
 setup = body(source, "void appBirdnetSetup")
 require("chorusSetEnabled(false)" in setup, "startup must not auto-play chorus")
 require("audioSetRunning(false)" in setup or "audioEnterSafeSilence" in setup,
         "startup must remain silent")
 require("linkInit" in setup, "setup must initialize the bounded USB link")
-require("INPUT_PULLUP" in setup, "GPIO18 must use the onboard pull-up")
+require("INPUT_PULLUP" in setup, "boot key must use the onboard pull-up")
+require("PIN_BOOT" in setup, "boot key is GPIO0 on the SpotPear board")
+require("BTN_BOOT" in source and "BTN_TOUCH" in source and "buttonsUpdate" in source,
+        "record clicks come from the boot key and the touch screen")
 
 drawing = body(source, "void drawResult")
 require("result.confidence < 0.60f" not in drawing and "置信度不足 未播放" not in drawing,
@@ -144,7 +147,7 @@ require("PERCH_WIFI_HOST\", \"perch.local\"" in host,
 require("recognize_long_pcm" in host and "handle_device_log" in host,
         "host must support manual continuous recording and best-window recognition")
 require("manual record begin" in host and "manual record end" in host,
-        "host must react to the GPIO18 manual capture commands")
+        "host must react to the manual capture commands")
 require("recognize_pcm" in host, "host must run offline BirdNET, not an online API")
 require("PERCH_AUDIO_INPUT" in host and "avfoundation" in host,
         "host must support optional DJI avfoundation input")

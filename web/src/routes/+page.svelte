@@ -77,7 +77,7 @@
 				candidate.chipFamily !== 'ESP32-S3' ||
 				candidate.chip !== 'esp32s3'
 			) {
-				throw new Error('固件清单不是唯一的微雪 ESP32-S3 镜像。');
+				throw new Error('固件清单不是唯一的 SpotPear ESP32-S3 镜像。');
 			}
 			meta = data;
 			board = candidate;
@@ -286,7 +286,7 @@
 	<header>
 		<div class="titleline">
 			<h1>Lyrebird</h1>
-			<span class="badge">Waveshare ESP32-S3-Touch-AMOLED-2.16</span>
+			<span class="badge">SpotPear ESP32-S3-AI-1.54-MUMA</span>
 		</div>
 		<p class="strap">
 			<span>ESP32-S3R8 · 8 MB PSRAM · 16 MB 闪存</span><b>/</b>
@@ -302,10 +302,10 @@
 		</p>
 		<p class="lede">
 			开机进入<b>群鸟合唱</b>：每次从 12 种鸟类中各选两只，按泊松过程轮流鸣唱，
-			每隔几分钟更换一批。通过按钮也可以切换到单一鸟类。连接微雪开发板，即可从此页面烧录。
+			每隔几分钟更换一批。这块板用侧面 BOOT 和触摸屏两颗按键操作。连接 SpotPear 1.54 寸板，即可从此页面烧录。
 		</p>
 
-		<p class="note">开发板配备 480 × 480 AMOLED 屏幕，底部有三个触摸区域。</p>
+		<p class="note">开发板是 240 × 240 ST7789 屏。侧面 BOOT 和触摸屏是两颗按键；另一侧是硬件电源键。</p>
 	</header>
 
 	{#if !supported}
@@ -347,7 +347,7 @@
 
 		<section class="step">
 			<h2><span class="num">02</span> 选择开发板</h2>
-			<p>这里只提供适用于此微雪开发板的 ESP32-S3 固件。连接时会先读取芯片，芯片与固件匹配后才能安装。</p>
+			<p>这里只提供适用于 SpotPear ESP32-S3-AI-1.54-MUMA 的 ESP32-S3 固件。连接时会先读取芯片，芯片与固件匹配后才能安装。</p>
 			<div class="actions">
 				{#each meta?.boards ?? [] as b (b.id)}
 					<button class:on={board?.id === b.id} on:click={() => (board = b)}>
@@ -433,7 +433,7 @@
 		<div class="actions">
 			<a
 				class="button-like"
-				href="{base}/firmware/{board?.image ?? 'lyrebird-waveshare-amoled-2-16.bin'}"
+				href="{base}/firmware/{board?.image ?? 'lyrebird-spotpear-muma-1-54.bin'}"
 				download
 			>
 				下载{board?.name ?? '固件'}
@@ -454,25 +454,27 @@
 
 	<section class="step">
 		<h2><span class="num">05</span> 操作说明</h2>
-		<p>480 × 480 屏幕底部有 A、B、C 三个触摸区域。A 和 C 在 2424 个位置间切换，B 改变当前位置的演唱方式。短按与长按功能不同。</p>
-		<p class="note">A、B、C 从左到右排列，对应“上一只、模式、下一只”。</p>
+		<p>这块 1.54 寸板只有两颗可以点击的键。侧面 BOOT 是第一颗，触摸屏任意位置是第二颗。另一侧按键只负责开关电源，固件读不到它。</p>
+		<p class="note">原来的三块触摸区（上一只、模式、下一只）收成这两颗键。录音流程两颗键都能用，结果页才把它们分开。</p>
 
 		<dl class="deflist">
 			<div>
-				<dt>A · C 短按</dt>
+				<dt>BOOT 短按</dt>
 				<dd>
-					切换到上一个或下一个位置。第 1 位是<b>群鸟合唱</b>，从 12 种鸟类中各选两只并定期更换；
-					第 2–2424 位各对应一种鸟类，首尾循环。每次短按移动一位，不提供搜索功能。
+					在雷达页<b>开始录音</b>，再按一次停止。短于 3 秒会取消，满 30 秒自动停止。
+					结果页短按回到雷达。
 				</dd>
 			</div>
 			<div>
-				<dt>B 短按</dt>
-				<dd>在单一鸟类位置切换合唱与独奏：四只鸟相互应答，或由一只鸟连续鸣唱。群鸟合唱本身就是合唱，因此该位置下短按 B 无效。</dd>
+				<dt>触摸短按</dt>
+				<dd>
+					雷达、录音和识别中，与 BOOT 相同。结果页短按在合唱和独奏之间切换：
+					四只鸟相互应答，或一只鸟连续鸣唱。
+				</dd>
 			</div>
-			<div><dt>A · C 长按</dt><dd>以 2% 为步长降低或提高音量。</dd></div>
 			<div>
-				<dt>B 长按</dt>
-				<dd>暂停或恢复播放。暂停时 ES8311 静音，并关闭扬声器功放。</dd>
+				<dt>电源键</dt>
+				<dd>硬件锁存开关。用它开机或关机。烧录时如果屏幕不亮，先按一下电源键，再按住 BOOT 重新插拔 USB。</dd>
 			</div>
 		</dl>
 

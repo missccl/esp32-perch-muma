@@ -1,17 +1,17 @@
 export const SITE_URL = '';
 export const CANONICAL_URL = '';
-export const SITE_NAME = 'Lyrebird 微雪版';
-export const SITE_TITLE = 'Lyrebird 微雪版 — 从浏览器烧录的群鸟合唱';
+export const SITE_NAME = 'Lyrebird SpotPear 1.54 版';
+export const SITE_TITLE = 'Lyrebird SpotPear 1.54 — 从浏览器烧录的小鸟雷达';
 export const SITE_LOCALE = 'zh_CN';
 
 export const SITE_DESCRIPTION =
-    '适用于微雪 ESP32-S3-Touch-AMOLED-2.16 的鸟鸣合成器。' +
+    '适用于 SpotPear ESP32-S3-AI-1.54-MUMA 的小鸟雷达。' +
     '设备通过鸟类鸣管物理模型实时合成 2423 种鸟类、12724 个音节，' +
-    '无需音频样本或 SD 卡。连接开发板，即可通过 Web Serial 从此页面烧录。';
+    '并用两颗按键完成听声识鸟。连接开发板，即可通过 Web Serial 从此页面烧录。';
 
 export const SITE_KEYWORDS =
-    'Lyrebird, 鸟鸣合成, 鸟类鸣管模型, Mindlin-Laje 振荡器, 物理建模合成, ' +
-    '生物声学, 微雪, ESP32-S3-Touch-AMOLED-2.16, ESP32-S3, CO5300, ES8311, ' +
+    'Lyrebird, PERCH, 小鸟雷达, 鸟鸣合成, 鸟类鸣管模型, Mindlin-Laje 振荡器, 物理建模合成, ' +
+    '生物声学, SpotPear, ESP32-S3-AI-1.54-MUMA, ESP32-S3, ST7789, ES8311, ' +
     'Web Serial, 固件烧录, PlatformIO, 生成音频, 嵌入式音频, DSP, 创意编程, ' +
     '媒体艺术, Shahab Nedaei, variable.gallery';
 
@@ -74,7 +74,7 @@ export function jsonLd(): string {
                 isBasedOn: PARENT_PROJECT.url,
                 about: { '@id': '/#firmware' },
                 featureList: [
-                    '通过 Web Serial 烧录微雪 ESP32-S3-Touch-AMOLED-2.16',
+                    '通过 Web Serial 烧录 SpotPear ESP32-S3-AI-1.54-MUMA',
                     '写入前检查芯片，仅允许匹配的 ESP32-S3 固件',
                     '无需音频样本，设备端实时合成 2423 种鸟类'
                 ],
@@ -83,7 +83,7 @@ export function jsonLd(): string {
             {
                 '@type': 'SoftwareSourceCode',
                 '@id': '/#firmware',
-                name: '微雪 ESP32-S3-Touch-AMOLED-2.16 的 Lyrebird 固件',
+                name: 'SpotPear ESP32-S3-AI-1.54-MUMA 的 Lyrebird 固件',
                 description:
                     '包含 float32 Mindlin–Laje 鸟鸣模型和完整 Lyrebird 参数库的 ESP32-S3 固件。',
                 codeRepository: REPO_URL,

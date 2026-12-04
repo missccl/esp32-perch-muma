@@ -72,16 +72,16 @@ public:
     int confidenceClearY = -1;
     void fillScreen(uint16_t color) { fillCalls++; screenColor = color; }
     void fillRect(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t color) {
-        if (x == 320 && y == 16 && w == 160 && h == 44 && color == rgb565(4, 10, 28)) statusClears++;
-        if (x == 344 && w == 136 && color == rgb565(4, 10, 28)) confidenceClearY = y;
-        if (x == 60 && y == 60 && w == 360 && h == 360 && color == 0x0000) radarAreaClears++;
-        if (x == 0 && y == 0 && w == 480 && h == 184) headerColor = color;
-        if (x == 0 && y == 180 && w == 480) {
+        if (x == 180 && y == 0 && w == 60 && h == 20 && color == rgb565(4, 10, 28)) statusClears++;
+        if (x == 180 && w == 60 && color == rgb565(4, 10, 28)) confidenceClearY = y;
+        if (x == 36 && y == 36 && w == 168 && h == 168 && color == 0x0000) radarAreaClears++;
+        if (x == 0 && y == 0 && w == 240 && h == 108) headerColor = color;
+        if (x == 0 && y == 104 && w == 240) {
             headerRule = h;
             headerRuleColor = color;
         }
         if (x == 306 && y == 10) stickerBorderCalls++;
-        if (x == 1 && y == 200 && w == 478) {
+        if (x == 1 && y == 124 && w == 238) {
             animationBorder = h;
             animationColor = color;
         }
@@ -93,10 +93,10 @@ public:
     void fillTriangle(int16_t, int16_t, int16_t, int16_t, int16_t, int16_t, uint16_t);
     void draw16bitRGBBitmap(int16_t x, int16_t y, uint16_t* pixels, int16_t w, int16_t h) {
         bitmapCalls++;
-        if (w == 480 && h == 40) {
+        if (w == 240 && h == 40) {
             footerBitmaps++;
             footerBitmapY = y;
-            footerPixels.assign(pixels, pixels + 480 * 40);
+            footerPixels.assign(pixels, pixels + 240 * 40);
             return;
         }
         bitmapX = x; bitmapY = y; bitmapW = w; bitmapH = h;
@@ -292,7 +292,7 @@ void uiDrawText(int16_t x, int16_t y, uint8_t size, uint16_t color, uint16_t bg,
         footerY = y;
         footerLines++;
         footerTextWidth = uiTextWidth(text, size);
-        if (footerTextWidth > 456) footerTooWide = true;
+        if (footerTextWidth > 232) footerTooWide = true;
     }
 }
 bool chineseTextReady() { return true; }
@@ -369,16 +369,16 @@ static CacheEntry swinhoe() {
 int main() {
     CacheEntry entry = swinhoe();
     resultUiDraw(entry, 0.91f);
-    expect(RESULT_HEADER_H == 184, "result header keeps the V1 information hierarchy");
-    expect(RESULT_STICKER_SIZE == 160 && RESULT_STICKER_X == 298 && RESULT_STICKER_Y == 12,
-           "the 160x160 sticker moves 10px left at the header right");
-    expect(RESULT_ANIMATION_X == 1 && RESULT_ANIMATION_Y == 200
-           && RESULT_ANIMATION_W == 478 && RESULT_ANIMATION_H == 232,
+    expect(RESULT_HEADER_H == 108, "result header fits the 240 px panel");
+    expect(RESULT_STICKER_SIZE == 72 && RESULT_STICKER_X == 160 && RESULT_STICKER_Y == 16,
+           "the sticker sits in the header's right side");
+    expect(RESULT_ANIMATION_X == 1 && RESULT_ANIMATION_Y == 124
+           && RESULT_ANIMATION_W == 238 && RESULT_ANIMATION_H == 68,
            "animation keeps 1px clearance at both screen edges");
-    expect(nameY == 22 && scientificY == 78 && authorityY == 121,
-           "all three header lines move 6px down to align with the sticker center");
-    expect(RESULT_LEFT_WIDTH == 264 && nameX == 32 && scientificX == 32 && authorityX == 32,
-           "all three header lines move another 10px right while preserving the sticker gap");
+    expect(nameY == 10 && scientificY == 46 && authorityY == 70,
+           "header lines stack beside the sticker");
+    expect(RESULT_LEFT_WIDTH == 148 && nameX == 8 && scientificX == 8 && authorityX == 8,
+           "header lines keep a gap before the sticker");
     expect(nameColor == RGB565_WHITE
            && scientificColor == rgb565(208, 236, 240)
            && authorityColor == rgb565(208, 236, 240),
@@ -401,10 +401,10 @@ int main() {
            "header divider is a 4px upstream-orange rule");
     expect(s_display.animationBorder == 4 && s_display.animationColor == rgb565(32, 200, 208),
            "animation uses the reference image's bright cyan border");
-    expect(s_display.footerBitmapY == 440, "40px footer buffer centers size-2 text below the animation");
-    expect(footerX == (480 - footerTextWidth) / 2, "size-2 footer text is centered by measured width");
-    expect(s_display.footerPixels[4 * 480 + footerX] == 0xFFFF
-           && s_display.footerPixels[3 * 480 + footerX] == rgb565(12, 40, 72),
+    expect(s_display.footerBitmapY == 200, "40px footer buffer centers size-2 text below the animation");
+    expect(footerX == (240 - footerTextWidth) / 2, "size-2 footer text is centered by measured width");
+    expect(s_display.footerPixels[4 * 240 + footerX] == 0xFFFF
+           && s_display.footerPixels[3 * 240 + footerX] == rgb565(12, 40, 72),
            "unscaled size-2 text sits 4px above the centered position");
     expect(s_display.screenColor == rgb565(12, 40, 72)
            && s_display.headerColor == rgb565(24, 132, 156),
@@ -412,15 +412,15 @@ int main() {
     expect(nameBackground == rgb565(24, 132, 156),
            "header text keeps the bright cyan background instead of drawing dark boxes");
     expect(stickerReads == 1 && s_display.bitmapCalls >= 1, "cached sticker is read and drawn");
-    expect(s_display.bitmapX == 298 && s_display.bitmapY == 12
-           && s_display.bitmapW == 160 && s_display.bitmapH == 160,
-           "sticker is scaled into the left-shifted header-right rectangle");
-    expect(s_display.bitmapPixels.size() == 160 * 160
-           && s_display.bitmapPixels[80 * 160 + 80] == 112 * 224 + 112,
-           "224-to-160 scaling uses the intended nearest source pixel");
+    expect(s_display.bitmapX == 160 && s_display.bitmapY == 16
+           && s_display.bitmapW == 72 && s_display.bitmapH == 72,
+           "sticker is scaled into the header-right rectangle");
+    expect(s_display.bitmapPixels.size() == 72 * 72
+           && s_display.bitmapPixels[36 * 72 + 36] == 112 * 224 + 112,
+           "224-to-72 scaling uses the intended nearest source pixel");
     expect(s_display.bitmapPixels[0] == rgb565(24, 132, 156),
            "black sticker background becomes the same bright cyan as the header");
-    expect(galaxyCalls == 1 && galaxyX == 5 && galaxyY == 204 && galaxyW == 470 && galaxyH == 224,
+    expect(galaxyCalls == 1 && galaxyX == 5 && galaxyY == 128 && galaxyW == 230 && galaxyH == 60,
            "galaxy fits inside the 1px-inset panel and its 4px border");
     expect(hasText("暗绿绣眼鸟") && hasText("Zosterops simplex") && hasText("Swinhoe, 1861"),
            "Chinese name, scientific name and authority are visible");
@@ -482,7 +482,7 @@ int main() {
     radarUiDraw(radar);
     expect(s_display.screenColor == rgb565(4, 10, 28),
            "radar page uses the reference deep navy background");
-    expect(canvasW == 360 && canvasH == 360 && canvasX == 60 && canvasY == 60,
+    expect(canvasW == 168 && canvasH == 168 && canvasX == 36 && canvasY == 36,
            "radar uses a bounded off-screen canvas");
     expect(radarCircleCalls == 15 && radarFilledCircleCalls == 0 && radarTriangleCalls == 0,
            "radar has no bird or plane target icon, only the three grid rings");
@@ -501,20 +501,20 @@ int main() {
            && radarCardinals[2] == "S" && radarCardinals[3] == "W",
            "radar shows N, E, S and W around the outer ring");
     if (radarCardinals.size() == 4) {
-        expect(cardinalX[0] == 222 && cardinalY[0] == 16
-               && cardinalX[1] == 426 && cardinalY[1] == 219
-               && cardinalX[2] == 222 && cardinalY[2] == 422
-               && cardinalX[3] == 18 && cardinalY[3] == 219,
-               "large cardinal letters sit completely outside the radar rings");
-        expect(cardinalSize[0] == 6 && cardinalSize[1] == 6
-               && cardinalSize[2] == 6 && cardinalSize[3] == 6
+        expect(cardinalX[0] == 114 && cardinalY[0] == 18
+               && cardinalX[1] == 204 && cardinalY[1] == 112
+               && cardinalX[2] == 114 && cardinalY[2] == 204
+               && cardinalX[3] == 24 && cardinalY[3] == 112,
+               "cardinal letters sit completely outside the radar rings");
+        expect(cardinalSize[0] == 2 && cardinalSize[1] == 2
+               && cardinalSize[2] == 2 && cardinalSize[3] == 2
                && cardinalForeground[0] == rgb565(190, 230, 205)
                && cardinalForeground[1] == rgb565(190, 230, 205)
                && cardinalForeground[2] == rgb565(190, 230, 205)
                && cardinalForeground[3] == rgb565(190, 230, 205)
                && cardinalTransparent[0] && cardinalTransparent[1]
                && cardinalTransparent[2] && cardinalTransparent[3],
-               "size-6 cardinal letters approximate the reference 44px glyphs with transparent backgrounds");
+               "size-2 cardinal letters stay outside the rings with transparent backgrounds");
     }
     std::cout << "grid canvas: " << s_gridCanvas
               << ", flushes: " << canvasFlushes
@@ -529,10 +529,10 @@ int main() {
            && s_display.screenColor == rgb565(4, 10, 28)
            && s_display.radarSpans == 0,
            "afterglow composites into the grid canvas before one final flush");
-    PsramCanvas expectedGrid(360, 360, 60, 60);
+    PsramCanvas expectedGrid(168, 168, 36, 36);
     drawGridAndTarget(&expectedGrid, radar);
     bool lightestChannels = true;
-    for (int i = 0; i < 360 * 360; i++) {
+    for (int i = 0; i < 168 * 168; i++) {
         const uint16_t glow = s_canvas->getFramebuffer()[i];
         const uint16_t base = expectedGrid.getFramebuffer()[i];
         const uint16_t red = ((glow >> 11) & 0x1F) > ((base >> 11) & 0x1F)
@@ -562,26 +562,26 @@ int main() {
            "radar uses PERCH with authentic TGT and SIG instruments without product/debug labels");
     int labelX = -1, labelY = -1, labelSize = 0;
     expect(builtInAt("PERCH", labelX, labelY, labelSize)
-           && labelX == 24 && labelY == 24 && labelSize == 3,
-           "PERCH uses the built-in size-3 font and aligns with the top-right status");
+           && labelX == 4 && labelY == 2 && labelSize == 2,
+           "PERCH uses the built-in size-2 font and aligns with the top-right status");
     expect(builtInAt("TGT", labelX, labelY, labelSize)
-           && labelX == 24 && labelY == 416 && labelSize == 2
+           && labelX == 4 && labelY == 206 && labelSize == 1
            && builtInAt("01", labelX, labelY, labelSize)
-           && labelX == 24 && labelY == 438 && labelSize == 3,
+           && labelX == 4 && labelY == 220 && labelSize == 2,
            "TGT and the target count use built-in fonts at the lower-left");
     expect(builtInAt("SIG", labelX, labelY, labelSize)
-           && labelY == 416 && labelSize == 2 && labelX + 3 * 6 * 2 == 456,
-           "SIG uses the built-in font and right-aligns inside the 24px margin");
+           && labelY == 206 && labelSize == 1 && labelX + 3 * 6 * 1 == 236,
+           "SIG uses the built-in font and right-aligns inside the margin");
     expect(builtInAt("72%", labelX, labelY, labelSize)
-           && labelY == 438 && labelSize == 3 && labelX + 3 * 6 * 3 == 456,
-           "live signal confidence uses the built-in size-3 font and right-aligns at 24px");
-    expect(builtInStatus == "AI" && builtInStatusSize == 3 && builtInStatusY == 24
+           && labelY == 220 && labelSize == 2 && labelX + 3 * 6 * 2 == 236,
+           "live signal confidence uses the built-in size-2 font and right-aligns");
+    expect(builtInStatus == "AI" && builtInStatusSize == 2 && builtInStatusY == 2
            && builtInStatusColor == rgb565(255, 80, 70)
-           && builtInStatusX + 2 * 6 * 3 == 456 && builtInStatusHasBackground
+           && builtInStatusX + 2 * 6 * 2 == 236 && builtInStatusHasBackground
            && currentFontWeight == 400 && fontWeights.size() >= 2
            && fontWeights[fontWeights.size() - 2] == 600 && fontWeights.back() == 400,
            "top-right phase uses the upright built-in bold font inside the 24px margin");
-    expect(s_display.statusClears == 1 && s_display.confidenceClearY == 438,
+    expect(s_display.statusClears == 1 && s_display.confidenceClearY == 218,
            "old phase and confidence pixels are cleared without touching captions or the radar canvas");
     RadarState recording{RadarPhase::REC, 1, 5, 0.0f, 1};
     radarUiDraw(recording);
@@ -590,8 +590,8 @@ int main() {
     RadarState upload{RadarPhase::TX, 1, 5, 0.0f, 2};
     radarUiDraw(upload);
     expect(builtInStatus == "TX" && builtInStatusColor == rgb565(240, 190, 60)
-           && builtInStatusSize == 3 && builtInStatusY == 24
-           && builtInStatusX + 2 * 6 * 3 == 456 && builtInStatusHasBackground,
+           && builtInStatusSize == 2 && builtInStatusY == 2
+           && builtInStatusX + 2 * 6 * 2 == 236 && builtInStatusHasBackground,
            "TX is amber and keeps the upright built-in font, position and right alignment");
     expect(!hasText("FLIGHT") && !hasText("AIRPORT") && !hasText("RUNWAY"),
            "radar contains no plane-specific labels");
@@ -601,7 +601,7 @@ int main() {
     RadarState next{RadarPhase::AI, 2, 5, 0.83f, 43};
     radarUiDraw(next);
     expect(builtInAt("83%", labelX, labelY, labelSize)
-           && labelY == 438 && labelSize == 3 && labelX + 3 * 6 * 3 == 456,
+           && labelY == 220 && labelSize == 2 && labelX + 3 * 6 * 2 == 236,
            "a new BirdNET result immediately refreshes the built-in right-bottom confidence");
     const uint16_t after = s_canvas->getFramebuffer()[0];
     const uint16_t background = (0 << 11) | (2 << 5) | 3;
@@ -614,16 +614,16 @@ int main() {
     RadarState full{RadarPhase::AI, 2, 5, 1.0f, 44};
     radarUiDraw(full);
     expect(builtInAt("100%", labelX, labelY, labelSize)
-           && labelY == 438 && labelSize == 3 && labelX + 4 * 6 * 3 == 456,
+           && labelY == 220 && labelSize == 2 && labelX + 4 * 6 * 2 == 236,
            "100 percent signal fits completely inside the right-bottom safe area");
 
     radarUiReset();
     RadarState empty{RadarPhase::STBY, 0, 5, 0.0f, 0};
     radarUiDraw(empty);
     expect(builtInAt("00", labelX, labelY, labelSize)
-           && labelX == 24 && labelY == 438 && labelSize == 3
+           && labelX == 4 && labelY == 220 && labelSize == 2
            && builtInAt("00%", labelX, labelY, labelSize)
-           && labelY == 438 && labelSize == 3 && labelX + 3 * 6 * 3 == 456,
+           && labelY == 220 && labelSize == 2 && labelX + 3 * 6 * 2 == 236,
            "an empty scan shows TGT 00 and SIG 00% without inventing a target");
 
     if (failures == 0) std::cout << "BirdNET UI checks passed\n";

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Build the Waveshare firmware and package one merged 0x0 image for Web Serial.
+# Build the SpotPear 1.54 firmware and package one merged 0x0 image for Web Serial.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT="$ROOT/web/static/firmware"
-ENV_NAME="waveshare-amoled-2-16"
-ID="waveshare-amoled-2-16"
-NAME="微雪 ESP32-S3-Touch-AMOLED-2.16"
+ENV_NAME="spotpear-muma-1-54"
+ID="spotpear-muma-1-54"
+NAME="SpotPear ESP32-S3-AI-1.54-MUMA"
 IMAGE="lyrebird-$ID.bin"
 BUILD="$ROOT/.pio/build/$ENV_NAME"
 
@@ -26,7 +26,9 @@ VERSION="$(git -C "$ROOT" describe --tags --always --dirty 2>/dev/null || echo d
 
 mkdir -p "$OUT"
 rm -f "$OUT"/lyrebird-fire.bin "$OUT"/lyrebird-cores3.bin \
-      "$OUT"/manifest-fire.json "$OUT"/manifest-cores3.json
+      "$OUT"/manifest-fire.json "$OUT"/manifest-cores3.json \
+      "$OUT"/lyrebird-waveshare-amoled-2-16.bin \
+      "$OUT"/manifest-waveshare-amoled-2-16.json
 
 echo "==> building $ENV_NAME"
 "$PIO" run -e "$ENV_NAME" -d "$ROOT"
