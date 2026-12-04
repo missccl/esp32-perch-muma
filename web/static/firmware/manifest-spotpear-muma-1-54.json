@@ -1,6 +1,6 @@
 {
   "name": "Lyrebird — SpotPear ESP32-S3-AI-1.54-MUMA",
-  "version": "2a1a32b-dirty",
+  "version": "97a603f",
   "new_install_prompt_erase": false,
   "builds": [
     {
