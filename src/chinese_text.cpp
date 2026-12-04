@@ -20,6 +20,7 @@ FT_Library s_library = nullptr;
 FT_Face s_face = nullptr;
 FT_StreamRec s_stream = {};
 bool s_ready = false;
+bool s_sdMounted = false;
 uint32_t s_fontWeight = 400;
 uint16_t s_pixels[480 * 64];
 
@@ -200,17 +201,38 @@ bool chineseTextSetWeight(uint16_t weight) {
     return setFontWeight(weight);
 }
 
-void chineseTextBegin() {
-    SPI.begin(board::SD_SCK, board::SD_MISO, board::SD_MOSI, board::SD_CS);
-    delay(1000);
+bool sdCardMounted() { return s_sdMounted; }
+
+bool sdCardMount() {
+    pinMode(board::SD_CS, OUTPUT);
+    digitalWrite(board::SD_CS, HIGH);
+    // SdFat's plain begin() calls SPI.begin() with no pins and lands on the
+    // ESP32-S3 defaults (11/12/13), which are the touch bus, not the TF slot.
+    SPI.begin(board::SD_SCK, board::SD_MISO, board::SD_MOSI, -1);
+    delay(50);
+    const uint32_t speeds[] = {SD_SCK_MHZ(10), SD_SCK_MHZ(4), SD_SCK_MHZ(1)};
     sdLock();
-    const bool mounted = s_sdfat.begin(board::SD_CS, SD_SCK_MHZ(20));
-    sdUnlock();
-    if (!mounted) {
-        Serial.printf("font: SdFat mount failed code=%02X data=%02X\n",
-                      s_sdfat.card()->errorCode(), s_sdfat.card()->errorData());
-        return;
+    s_sdMounted = false;
+    for (uint32_t speed : speeds) {
+        const SdSpiConfig config(board::SD_CS, USER_SPI_BEGIN | DEDICATED_SPI, speed, &SPI);
+        if (s_sdfat.begin(config)) {
+            s_sdMounted = true;
+            break;
+        }
+        s_sdfat.end();
     }
+    sdUnlock();
+    if (!s_sdMounted) {
+        Serial.printf("sd: mount failed code=%02X data=%02X\n",
+                      s_sdfat.card()->errorCode(), s_sdfat.card()->errorData());
+    } else {
+        Serial.println("sd: TF card mounted");
+    }
+    return s_sdMounted;
+}
+
+void chineseTextBegin() {
+    if (!sdCardMount()) return;
     FT_Error error = FT_Init_FreeType(&s_library);
     if (error != FT_Err_Ok) {
         Serial.printf("font: FreeType init error %d\n", error);

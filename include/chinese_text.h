@@ -3,6 +3,8 @@
 #include <stdint.h>
 
 void chineseTextBegin();
+bool sdCardMount();
+bool sdCardMounted();
 bool chineseTextReady();
 bool chineseTextSetWeight(uint16_t weight);
 int chineseTextWidth(const char* text, uint8_t size);

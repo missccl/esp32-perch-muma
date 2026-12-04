@@ -127,6 +127,15 @@ static void setBacklight(bool on) {
     digitalWrite(board::LCD_BL, level ? HIGH : LOW);
 }
 
+// Runs before setup(), so a later crash still leaves the panel lit.
+struct EarlyBacklight {
+    EarlyBacklight() {
+        pinMode(board::LCD_BL, OUTPUT);
+        setBacklight(true);
+    }
+};
+static EarlyBacklight s_earlyBacklight;
+
 bool boardDisplayBegin() {
     pinMode(board::LCD_BL, OUTPUT);
     setBacklight(true);

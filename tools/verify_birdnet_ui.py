@@ -322,6 +322,7 @@ void galaxyInit(int x, int y, int w, int h) {
 }
 void galaxyReset() {}
 void galaxyFrame() {}
+bool sdCardMounted() { return false; }
 
 static int failures = 0;
 static void expect(bool condition, const char* message) {

@@ -15,6 +15,11 @@ SDFAT_STUB = r'''
 #include <cstdio>
 #define O_READ 0
 #define SD_SCK_MHZ(mhz) (mhz)
+const int USER_SPI_BEGIN = 2;
+const int DEDICATED_SPI = 1;
+struct SdSpiConfig {
+    SdSpiConfig(int, int, int, void*) {}
+};
 static uint32_t g_fontIo = 0;
 class FsFile {
 public:
@@ -51,6 +56,9 @@ public:
 class SdFs {
 public:
     bool begin(int, int) { return true; }
+    template <typename Config>
+    bool begin(const Config&) { return true; }
+    void end() {}
     FsFile open(const char* path, int) { return FsFile(path); }
     bool exists(const char*) const { return true; }
     FakeCard* card() { return &card_; }
