@@ -67,7 +67,7 @@ void decayCanvas(PsramCanvas* canvas) {
     const uint16_t floorR = (R_CANVAS_BG >> 11) & 0x1F;
     const uint16_t floorG = (R_CANVAS_BG >> 5) & 0x3F;
     const uint16_t floorB = R_CANVAS_BG & 0x1F;
-    for (int i = 0; i < 360 * 360; i++) {
+    for (int i = 0; i < 168 * 168; i++) {
         const uint16_t color = pixels[i];
         if (color == R_CANVAS_BG) continue;
         uint16_t red = (color >> 11) & 0x1F;
@@ -82,19 +82,19 @@ void decayCanvas(PsramCanvas* canvas) {
 
 void drawGridAndTarget(PsramCanvas* canvas, const RadarState& state) {
     canvas->fillScreen(R_BG);
-    constexpr int cx = 180;
-    constexpr int cy = 180;
-    for (int radius = 56; radius <= 168; radius += 56) {
+    constexpr int cx = 84;
+    constexpr int cy = 84;
+    for (int radius = 26; radius <= 78; radius += 26) {
         wideCircle(canvas, cx, cy, radius, C_GRID, 5);
     }
-    wideLine(canvas, cx - 168, cy, cx + 168, cy, C_GRID, 5);
-    wideLine(canvas, cx, cy - 168, cx, cy + 168, C_GRID, 5);
+    wideLine(canvas, cx - 78, cy, cx + 78, cy, C_GRID, 5);
+    wideLine(canvas, cx, cy - 78, cx, cy + 78, C_GRID, 5);
     for (int degrees = 0; degrees < 360; degrees += 30) {
         const float angle = degrees * (3.14159265f / 180.0f);
-        const int x0 = cx + (int)(158 * cosf(angle));
-        const int y0 = cy + (int)(158 * sinf(angle));
-        const int x1 = cx + (int)(168 * cosf(angle));
-        const int y1 = cy + (int)(168 * sinf(angle));
+        const int x0 = cx + (int)(70 * cosf(angle));
+        const int y0 = cy + (int)(70 * sinf(angle));
+        const int x1 = cx + (int)(78 * cosf(angle));
+        const int y1 = cy + (int)(78 * sinf(angle));
         wideLine(canvas, x0, y0, x1, y1, C_TICK, degrees % 90 == 0 ? 3 : 2);
     }
 }
@@ -113,15 +113,15 @@ void cornerRight(int16_t right, int16_t y, uint8_t size, uint16_t color, const c
 
 void drawCardinals() {
     auto& gfx = displayGfx();
-    gfx.setTextSize(6);
+    gfx.setTextSize(2);
     gfx.setTextColor(C_TICK);
-    gfx.setCursor(222, 16);
+    gfx.setCursor(114, 18);
     gfx.print("N");
-    gfx.setCursor(426, 219);
+    gfx.setCursor(204, 112);
     gfx.print("E");
-    gfx.setCursor(222, 422);
+    gfx.setCursor(114, 204);
     gfx.print("S");
-    gfx.setCursor(18, 219);
+    gfx.setCursor(24, 112);
     gfx.print("W");
 }
 }
@@ -136,7 +136,7 @@ void radarUiReset() {
 
 void radarUiDraw(const RadarState& state) {
     if (!s_canvas && !s_canvasFailed) {
-        s_canvas = new PsramCanvas(360, 360, 60, 60);
+        s_canvas = new PsramCanvas(168, 168, 36, 36);
         if (!s_canvas || !s_canvas->begin()) {
             delete s_canvas;
             s_canvas = nullptr;
@@ -147,7 +147,7 @@ void radarUiDraw(const RadarState& state) {
         displayGfx().fillScreen(R_BG);
     }
     if (!s_gridCanvas && !s_gridCanvasFailed) {
-        s_gridCanvas = new PsramCanvas(360, 360, 60, 60);
+        s_gridCanvas = new PsramCanvas(168, 168, 36, 36);
         if (!s_gridCanvas || !s_gridCanvas->begin()) {
             delete s_gridCanvas;
             s_gridCanvas = nullptr;
@@ -157,13 +157,13 @@ void radarUiDraw(const RadarState& state) {
     }
 
     if (s_textDirty) {
-        cornerText(24, 24, 3, R_TEXT, "PERCH");
+        cornerText(4, 2, 2, R_TEXT, "PERCH");
     }
     const bool phaseChanged = s_textDirty || state.phase != s_lastPhase;
     if (phaseChanged) {
         const char* phase = phaseName(state.phase);
-        displayGfx().fillRect(320, 16, 160, 44, R_BG);
-        cornerRight(456, 24, 3, phaseColor(state.phase), phase);
+        displayGfx().fillRect(180, 0, 60, 20, R_BG);
+        cornerRight(236, 2, 2, phaseColor(state.phase), phase);
     }
     int percent = (int)(state.bestConfidence * 100.0f + 0.5f);
     if (percent < 0) percent = 0;
@@ -171,37 +171,37 @@ void radarUiDraw(const RadarState& state) {
     if (s_textDirty || percent != s_lastPercent) {
         char target[4];
         snprintf(target, sizeof(target), "%02u", state.bestConfidence > 0.0f ? 1 : 0);
-        cornerText(24, 438, 3, R_TEXT, target);
+        cornerText(4, 220, 2, R_TEXT, target);
         char confidence[12];
         snprintf(confidence, sizeof(confidence), "%02d%%", percent);
-        displayGfx().fillRect(344, 438, 136, 42, R_BG);
-        cornerRight(456, 438, 3, R_TEXT, confidence);
+        displayGfx().fillRect(180, 218, 60, 22, R_BG);
+        cornerRight(236, 220, 2, R_TEXT, confidence);
     }
     if (!s_canvas) {
-        uiDrawText(120, 220, 2, R_TEXT, R_BG, "雷达缓冲区不足");
+        uiDrawText(24, 108, 1, R_TEXT, R_BG, "雷达缓冲区不足");
         return;
     }
 
     decayCanvas(s_canvas);
-    constexpr int cx = 180;
-    constexpr int cy = 180;
+    constexpr int cx = 84;
+    constexpr int cy = 84;
     const float sweep = 90.0f - state.frame * 3.6f;
     for (int i = 0; i < 120; i++) {
         const float angle = (sweep + i * 0.15f) * (3.14159265f / 180.0f);
         const float t = 1.0f - i / 120.0f;
         const int brightness = (int)(225.0f * t * t);
-        wideLine(s_canvas, cx, cy, cx + (int)(166 * cosf(angle)),
-                 cy - (int)(166 * sinf(angle)), sweepColor(brightness), 2);
+        wideLine(s_canvas, cx, cy, cx + (int)(76 * cosf(angle)),
+                 cy - (int)(76 * sinf(angle)), sweepColor(brightness), 2);
     }
     const float leading = sweep * (3.14159265f / 180.0f);
-    wideLine(s_canvas, cx, cy, cx + (int)(166 * cosf(leading)),
-             cy - (int)(166 * sinf(leading)), sweepColor(255), 2);
+    wideLine(s_canvas, cx, cy, cx + (int)(76 * cosf(leading)),
+             cy - (int)(76 * sinf(leading)), sweepColor(255), 2);
 
     if (s_gridCanvas) {
         drawGridAndTarget(s_gridCanvas, state);
         const uint16_t* glow = s_canvas->getFramebuffer();
         uint16_t* grid = s_gridCanvas->getFramebuffer();
-        for (int i = 0; i < 360 * 360; i++) {
+        for (int i = 0; i < 168 * 168; i++) {
             if (glow[i] == R_CANVAS_BG) continue;
             const uint16_t glowRed = (glow[i] >> 11) & 0x1F;
             const uint16_t glowGreen = (glow[i] >> 5) & 0x3F;
@@ -220,8 +220,8 @@ void radarUiDraw(const RadarState& state) {
         s_canvas->flush();
     }
     drawCardinals();
-    cornerText(24, 416, 2, C_TICK, "TGT");
-    cornerRight(456, 416, 2, C_TICK, "SIG");
+    cornerText(4, 206, 1, C_TICK, "TGT");
+    cornerRight(236, 206, 1, C_TICK, "SIG");
 
     s_lastPhase = state.phase;
     s_lastPercent = percent;

@@ -1,6 +1,6 @@
 # PERCH｜ESP32 小鸟雷达与鸟叫合成器
 
-PERCH 是一个基于 ESP32-S3 的系列项目，使用 2.16 英寸 AMOLED 屏幕：
+PERCH 是一个基于 ESP32-S3 的系列项目。当前目标板是 SpotPear ESP32-S3-AI-1.54-MUMA（240×240）：
 
 - **v1.0｜鸟叫合成器**：用鸟类鸣管物理模型实时合成 2423 种鸟叫，提供中文界面、群鸟合唱、单鸟应答和独奏。
 - **v1.1｜小鸟雷达**：用麦克风听取鸟叫，在 Mac 上运行 BirdNET 识别种类，再让 ESP32 显示中文资料和贴纸，并播放 Lyrebird 实时合成的鸟叫。
@@ -46,7 +46,7 @@ PERCH 是一个基于 ESP32-S3 的系列项目，使用 2.16 英寸 AMOLED 屏�
 
 ### 工作流程
 
-1. 第一次按 `IO18` 开始录音，第二次按停止；建议录制约 6 秒，最短 3 秒，最长 30 秒自动停止。
+1. 短按侧面 **BOOT**（GPIO0）或触摸屏幕开始录音，再按一次停止；建议录制约 6 秒，最短 3 秒，最长 30 秒自动停止。结果页上 BOOT 返回雷达，触摸在合唱和独奏之间切换。另一侧按键是硬件电源锁。
 2. Mac 使用 BirdNET Analyzer 2.4 分析录音，按 1.5 秒步长切 3 秒窗口并取最高分；当前模型为 **6522 个类别**。
 3. 宿主匹配 Lyrebird 合成音索引、花叔鸟类贴纸和中文资料，并按物种配对缓存到 TF 卡。
 4. ESP32 从 `REC → TX → AI → RESULT` 显示进度，结果页展示中文名、拉丁学名、命名者与年份、贴纸及 BirdNET 置信度。
@@ -67,7 +67,7 @@ PERCH 是一个基于 ESP32-S3 的系列项目，使用 2.16 英寸 AMOLED 屏�
 
 #### 1. 准备硬件
 
-- ESP32-S3 AMOLED 开发板（480×480）与 TF 卡，具体引脚见硬件章节。
+- SpotPear ESP32-S3-AI-1.54-MUMA（240×240，N16R8）与 TF 卡，具体引脚见硬件章节。
 - 一台运行 macOS 的 MacBook，当前版本在 macOS 上验证。
 - DJI Mic Mini 接收器与麦克风；本期手动起停识别使用 `PERCH_AUDIO_INPUT=dji`。
 - 开发板和 Mac 连接同一路由器。首次烧录需要一次 USB，之后可由电池供电并通过局域网工作。
@@ -111,7 +111,7 @@ brew install ffmpeg
 export PERCH_WIFI_SSID='你的路由器名称'
 export PERCH_WIFI_PASSWORD='你的路由器密码'
 ./scripts/build-firmware.sh
-.venv/bin/pio run -e waveshare-amoled-2-16 -t upload \
+.venv/bin/pio run -e spotpear-muma-1-54 -t upload \
   --upload-port /dev/cu.usbmodem3101
 ```
 
@@ -191,42 +191,44 @@ npm run dev
 
 在 Chrome、Edge 或 Opera 中打开终端给出的本地地址，按页面提示安装。
 
+发布到 GitHub Pages：把仓库 Settings → Pages 的 Source 选成 **GitHub Actions**。推到 `main` 后，工作流构建 `web/` 并发布到 `https://<用户名>.github.io/<仓库名>/`。项目站的 `/<仓库名>` 前缀会写进页面，固件和脚本不会请求到域名根目录。用 Chrome、Edge 或 Opera 打开该地址即可烧录。
+
 也可以用 esptool 直接烧录合并镜像：
 
 ```bash
 esptool.py --chip esp32s3 write_flash 0x0 \
-  web/static/firmware/lyrebird-waveshare-amoled-2-16.bin
+  web/static/firmware/lyrebird-spotpear-muma-1-54.bin
 ```
 
 首次使用还需按 [写入中文字体](#4-写入中文字体) 完成一次字体安装。
 
 #### 3. 触摸操作
 
-屏幕底部从左到右是“上一只、模式、下一只”三个触摸区域：
+这块板只有两颗可点击的键，原来的三块触摸区收成它们：
 
-| 区域 | 短按 | 长按 |
-| --- | --- | --- |
-| 上一只（A） | 上一个位置 | 每次降低 2% 音量 |
-| 模式（B） | 单一鸟类时切换合唱 / 独奏 | 暂停 / 恢复 |
-| 下一只（C） | 下一个位置 | 每次提高 2% 音量 |
+| 按键 | 短按 |
+| --- | --- |
+| BOOT（GPIO0） | 雷达页开始或停止录音；结果页返回雷达 |
+| 触摸屏 | 录音流程与 BOOT 相同；结果页切换合唱 / 独奏 |
+| 侧面电源键 | 硬件开关，固件读不到 |
 
 共有 **2424 个循环位置**：第 1 位为群鸟合唱，第 2–2424 位各对应一种鸟。群鸟合唱位置短按“模式”无效。
 
-**v1.0 默认音量为 0%**，试听时请长按“下一只”逐步提高音量。暂停一分钟后设备会请求关机；若电源已经切断，下次冷启动回到群鸟合唱。
+当前固件开机停在雷达页，识别成功后以 50% 音量播放该鸟。电源键切断供电后，下次冷启动回到雷达页。
 
 ## 硬件
 
 | 部件 | 型号 / 参数 |
 | --- | --- |
 | 主控 | ESP32-S3R8，240 MHz，8 MB 八线 PSRAM，16 MB 闪存 |
-| 屏幕 | 2.16 英寸 CO5300 AMOLED，480 × 480，QSPI |
-| 触摸 | CST9220 电容触摸，I²C |
-| 音频 | ES8311 编解码器与扬声器功放，I²S / I²C |
-| 电源 | AXP2101 电源管理 |
-| 存储 | TF 卡，保存中文字体、许可证及按物种配对的贴纸/资料缓存 |
+| 屏幕 | 1.54 英寸 ST7789，240 × 240，SPI。DC 47、CS 5、SCLK 4、MOSI 2、RST 38、背光 42（低电平亮） |
+| 触摸 | CST816，SDA 11、SCL 7、INT 12、RST 6。整屏是第二颗按键 |
+| 按键 | BOOT 为 GPIO0。另一侧电源键是硬件锁存，不是 GPIO |
+| 音频 | ES8311。MCLK 16、BCLK 9、LRCK 45、DOUT 8、DIN 10、功放 46。I²C SDA 15、SCL 14 |
+| 存储 | TF 卡 SPI：SCK 17、MOSI 18、MISO 21、CS 13。保存中文字体、许可证及贴纸/资料缓存 |
 | v1.1 外部输入 | DJI Mic Mini，USB 数字音频连接 Mac |
 
-TF 使用 SPI2（SCK 2、MISO 3、MOSI 1、CS 41），AMOLED 使用 SPI3。TF 卡不用于存放鸟叫音频样本或 BirdNET 模型。
+屏幕使用 SPI3，TF 使用 SPI2。TF 卡不用于存放鸟叫音频样本或 BirdNET 模型。
 
 ## 从源码构建
 
@@ -238,8 +240,8 @@ python3.14 -m venv .venv
 .venv/bin/python -m pip install \
   'bitstring!=4.2.0,>=3.1.6' 'cryptography>=43.0.0' 'pyserial>=3.3' \
   'reedsolo<1.8,>=1.5.3' 'PyYAML>=5.1' intelhex 'rich_click<2' 'click<9'
-.venv/bin/pio run -e waveshare-amoled-2-16
-.venv/bin/pio run -e waveshare-amoled-2-16 -t upload
+.venv/bin/pio run -e spotpear-muma-1-54
+.venv/bin/pio run -e spotpear-muma-1-54 -t upload
 ```
 
 构建合并镜像和网页烧录清单：

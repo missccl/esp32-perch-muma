@@ -13,8 +13,7 @@ public:
 };
 
 bool boardDisplayBegin();
-Arduino_CO5300& displayGfx();
-Arduino_ESP32QSPI& displayBus();
+Arduino_GFX& displayGfx();
 void displaySetBrightness(uint8_t value);
 void displaySetSleep(bool sleep);
 

@@ -1,18 +1,9 @@
 #include "board_power.h"
 
-#include <Wire.h>
-#include <XPowersLib.h>
+#include <Arduino.h>
 
-#include "board_config.h"
+// The side power key drives the load-switch latch. There is no AXP2101,
+// so software cannot cut the rail.
+bool boardPowerBegin() { return false; }
 
-static XPowersPMU s_power;
-static bool s_ready = false;
-
-bool boardPowerBegin() {
-    s_ready = s_power.begin(Wire, AXP2101_SLAVE_ADDRESS, board::IIC_SDA, board::IIC_SCL);
-    return s_ready;
-}
-
-void boardPowerShutdown() {
-    if (s_ready) s_power.shutdown();
-}
+void boardPowerShutdown() {}

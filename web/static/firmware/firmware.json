@@ -1,12 +1,12 @@
 {
-  "version": "v1.1.0",
+  "version": "c3cb7aa",
   "boards": [
     {
-      "id": "waveshare-amoled-2-16",
-      "name": "微雪 ESP32-S3-Touch-AMOLED-2.16",
+      "id": "spotpear-muma-1-54",
+      "name": "SpotPear ESP32-S3-AI-1.54-MUMA",
       "chip": "esp32s3",
       "chipFamily": "ESP32-S3",
-      "image": "lyrebird-waveshare-amoled-2-16.bin",
+      "image": "lyrebird-spotpear-muma-1-54.bin",
       "imageOffset": 0
     }
   ]

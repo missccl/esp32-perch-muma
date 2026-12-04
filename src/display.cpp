@@ -1,18 +1,17 @@
 #include "display.h"
 
 #include <Arduino.h>
-#include <Wire.h>
 #include <esp_heap_caps.h>
 #include <math.h>
 #include <stdlib.h>
 
 #include "board_config.h"
 
-static Arduino_ESP32QSPI s_bus(
-    board::LCD_CS, board::LCD_SCLK,
-    board::LCD_SDIO0, board::LCD_SDIO1, board::LCD_SDIO2, board::LCD_SDIO3);
-static Arduino_CO5300 s_gfx(
-    &s_bus, board::LCD_RESET, 0, board::LCD_WIDTH, board::LCD_HEIGHT, 0, 0, 0, 0);
+static Arduino_ESP32SPI s_bus(
+    board::LCD_DC, board::LCD_CS, board::LCD_SCLK, board::LCD_MOSI,
+    GFX_NOT_DEFINED, SPI3_HOST, false);
+static Arduino_ST7789 s_gfx(
+    &s_bus, board::LCD_RST, 0, true, board::LCD_WIDTH, board::LCD_HEIGHT);
 
 PsramCanvas::PsramCanvas(int16_t w, int16_t h, int16_t x, int16_t y)
     : Arduino_Canvas(w, h, &s_gfx, x, y) {}
@@ -123,21 +122,31 @@ void PsramCanvas::drawWedgeLine(int32_t x0, int32_t y0, int32_t x1, int32_t y1,
     drawSpot((int32_t)lroundf(fx1), (int32_t)lroundf(fy1), r1, color);
 }
 
+static void setBacklight(bool on) {
+    const bool level = board::LCD_BL_ACTIVE_LOW ? !on : on;
+    digitalWrite(board::LCD_BL, level ? HIGH : LOW);
+}
+
 bool boardDisplayBegin() {
-    Wire.begin(board::IIC_SDA, board::IIC_SCL);
-    if (!s_gfx.begin()) return false;
-    s_bus.writeC8D8(0x36, 0xA0);
+    pinMode(board::LCD_BL, OUTPUT);
+    setBacklight(true);
+    if (!s_gfx.begin(40000000)) return false;
+    // SpotPear ST7789 panel tweak shipped with their 1.54 firmware.
+    s_bus.writeC8D8(0xBB, 0x38);
     s_gfx.fillScreen(RGB565_BLACK);
-    s_gfx.setBrightness(200);
     return true;
 }
 
-Arduino_CO5300& displayGfx() { return s_gfx; }
-Arduino_ESP32QSPI& displayBus() { return s_bus; }
+Arduino_GFX& displayGfx() { return s_gfx; }
 
-void displaySetBrightness(uint8_t value) { s_gfx.setBrightness(value); }
+void displaySetBrightness(uint8_t value) { setBacklight(value > 0); }
 
 void displaySetSleep(bool sleep) {
-    if (sleep) s_gfx.displayOff();
-    else s_gfx.displayOn();
+    if (sleep) {
+        s_gfx.displayOff();
+        setBacklight(false);
+    } else {
+        s_gfx.displayOn();
+        setBacklight(true);
+    }
 }
