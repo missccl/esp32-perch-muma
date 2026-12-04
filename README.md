@@ -191,6 +191,8 @@ npm run dev
 
 在 Chrome、Edge 或 Opera 中打开终端给出的本地地址，按页面提示安装。
 
+发布到 GitHub Pages：把仓库 Settings → Pages 的 Source 选成 **GitHub Actions**。推到 `main` 后，工作流构建 `web/` 并发布到 `https://<用户名>.github.io/<仓库名>/`。项目站的 `/<仓库名>` 前缀会写进页面，固件和脚本不会请求到域名根目录。用 Chrome、Edge 或 Opera 打开该地址即可烧录。
+
 也可以用 esptool 直接烧录合并镜像：
 
 ```bash

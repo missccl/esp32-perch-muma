@@ -1,5 +1,8 @@
-export const SITE_URL = '';
-export const CANONICAL_URL = '';
+import { env } from '$env/dynamic/public';
+
+// Set by the GitHub Pages workflow (origin plus /<repo>). Empty for local preview.
+export const SITE_URL = (env.PUBLIC_SITE_URL || '').replace(/\/$/, '');
+export const CANONICAL_URL = SITE_URL;
 export const SITE_NAME = 'Lyrebird SpotPear 1.54 版';
 export const SITE_TITLE = 'Lyrebird SpotPear 1.54 — 从浏览器烧录的小鸟雷达';
 export const SITE_LOCALE = 'zh_CN';
@@ -33,7 +36,7 @@ export const LICENCE = {
     url: 'https://creativecommons.org/licenses/by-nc-sa/4.0/'
 };
 
-export const OG_IMAGE = '/og-card.png';
+export const OG_IMAGE = SITE_URL ? `${SITE_URL}/og-card.png` : '/og-card.png';
 export const OG_IMAGE_WIDTH = 1200;
 export const OG_IMAGE_HEIGHT = 630;
 export const OG_IMAGE_ALT = 'Lyrebird 标志及设备端合成的 2423 种鸟类、12724 个音节与 2442 首鸣唱。';
@@ -52,7 +55,7 @@ export function jsonLd(): string {
             {
                 '@type': 'WebSite',
                 '@id': '/#website',
-                url: '/',
+                url: SITE_URL || '/',
                 name: SITE_NAME,
                 description: SITE_DESCRIPTION,
                 inLanguage: 'zh-CN',
@@ -62,7 +65,7 @@ export function jsonLd(): string {
             {
                 '@type': 'WebApplication',
                 '@id': '/#app',
-                url: '/',
+                url: SITE_URL || '/',
                 name: SITE_NAME,
                 description: SITE_DESCRIPTION,
                 applicationCategory: 'DeveloperApplication',

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
-	import { base } from '$app/paths';
+	import { asset, base } from '$app/paths';
 	import { createGalaxy, type GalaxyHandle } from '$lib/galaxy';
 	import {
 		Installer,
@@ -30,6 +30,7 @@
 	} from '$lib/seo';
 
 	const LD_JSON = `<script type="application/ld+json">${jsonLd()}</scr` + 'ipt>';
+	const ogImage = OG_IMAGE.startsWith('http') ? OG_IMAGE : asset(OG_IMAGE);
 
 	type Stage = 'idle' | 'connecting' | 'ready' | 'flashing' | 'done' | 'error';
 
@@ -268,14 +269,14 @@
 	<meta property="og:description" content={SITE_DESCRIPTION} />
 	{#if CANONICAL_URL}<meta property="og:url" content={CANONICAL_URL} />{/if}
 	<meta property="og:locale" content={SITE_LOCALE} />
-	<meta property="og:image" content={OG_IMAGE} />
+	<meta property="og:image" content={ogImage} />
 	<meta property="og:image:width" content={String(OG_IMAGE_WIDTH)} />
 	<meta property="og:image:height" content={String(OG_IMAGE_HEIGHT)} />
 	<meta property="og:image:alt" content={OG_IMAGE_ALT} />
 	<meta name="twitter:card" content="summary_large_image" />
 	<meta name="twitter:title" content={SITE_TITLE} />
 	<meta name="twitter:description" content={SITE_DESCRIPTION} />
-	<meta name="twitter:image" content={OG_IMAGE} />
+	<meta name="twitter:image" content={ogImage} />
 	<meta name="twitter:image:alt" content={OG_IMAGE_ALT} />
 	{@html LD_JSON}
 </svelte:head>
