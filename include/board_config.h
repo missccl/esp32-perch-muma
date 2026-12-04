@@ -16,8 +16,9 @@ constexpr int8_t LCD_CS = 5;
 constexpr int8_t LCD_DC = 47;
 constexpr int8_t LCD_RST = 38;
 constexpr int8_t LCD_BL = 42;
-// Backlight LED is switched by an N-channel MOSFET: GPIO high turns it on.
-constexpr bool LCD_BL_ACTIVE_LOW = false;
+// Backlight is an inverted 25 kHz PWM, the same drive SpotPear ships.
+// A steady GPIO level only glows. Full duty with the output inverted is fully on.
+constexpr bool LCD_BL_ACTIVE_LOW = true;
 
 // CST816 touch, its own I2C bus (not the codec bus).
 constexpr int8_t TP_SDA = 11;

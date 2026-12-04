@@ -122,31 +122,24 @@ void PsramCanvas::drawWedgeLine(int32_t x0, int32_t y0, int32_t x1, int32_t y1,
     drawSpot((int32_t)lroundf(fx1), (int32_t)lroundf(fy1), r1, color);
 }
 
-static void setBacklight(bool on) {
-    const bool level = board::LCD_BL_ACTIVE_LOW ? !on : on;
-    digitalWrite(board::LCD_BL, level ? HIGH : LOW);
+static constexpr uint8_t BACKLIGHT_BITS = 10;
+static constexpr uint32_t BACKLIGHT_HZ = 25000;
+static constexpr uint32_t BACKLIGHT_FULL = (1u << BACKLIGHT_BITS) - 1;
+
+static void setBacklightDuty(uint32_t duty) {
+    if (duty > BACKLIGHT_FULL) duty = BACKLIGHT_FULL;
+    ledcWrite(board::LCD_BL, duty);
 }
 
-// Runs before setup(), so a later crash still leaves the panel lit.
-struct EarlyBacklight {
-    EarlyBacklight() {
-        pinMode(board::LCD_BL, OUTPUT);
-        setBacklight(true);
-    }
-};
-static EarlyBacklight s_earlyBacklight;
+static void backlightBegin() {
+    ledcAttach(board::LCD_BL, BACKLIGHT_HZ, BACKLIGHT_BITS);
+    ledcOutputInvert(board::LCD_BL, board::LCD_BL_ACTIVE_LOW);
+    setBacklightDuty(BACKLIGHT_FULL);
+}
 
 bool boardDisplayBegin() {
-    pinMode(board::LCD_BL, OUTPUT);
-    // Blink both levels so a working panel is visible whichever way the MOSFET is wired.
-    for (int i = 0; i < 3; i++) {
-        setBacklight(true);
-        delay(150);
-        setBacklight(false);
-        delay(150);
-    }
-    setBacklight(true);
-    if (!s_gfx.begin(20000000)) return false;
+    backlightBegin();
+    if (!s_gfx.begin(40000000)) return false;
     // SpotPear ST7789 panel tweak shipped with their 1.54 firmware.
     s_bus.writeC8D8(0xBB, 0x38);
     s_gfx.fillScreen(RGB565_WHITE);
@@ -159,14 +152,16 @@ bool boardDisplayBegin() {
 
 Arduino_GFX& displayGfx() { return s_gfx; }
 
-void displaySetBrightness(uint8_t value) { setBacklight(value > 0); }
+void displaySetBrightness(uint8_t value) {
+    setBacklightDuty((uint32_t)value * BACKLIGHT_FULL / 255);
+}
 
 void displaySetSleep(bool sleep) {
     if (sleep) {
         s_gfx.displayOff();
-        setBacklight(false);
+        setBacklightDuty(0);
     } else {
         s_gfx.displayOn();
-        setBacklight(true);
+        setBacklightDuty(BACKLIGHT_FULL);
     }
 }
