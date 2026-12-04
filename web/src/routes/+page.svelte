@@ -318,7 +318,7 @@
 			不保存录音：每个音符都由气囊压力与鸣管张力这两个真实鸟类也会控制的参数计算而来。
 		</p>
 		<p class="lede">
-			开机后屏幕先闪几下，再显示白色 PERCH，然后进入雷达。侧面 BOOT 开始或停止录音，触摸屏幕切换合唱和独奏。
+			开机后屏幕亮起并显示白色 PERCH，然后进入雷达。侧面 BOOT 开始或停止录音，触摸屏幕切换合唱和独奏。
 			这块板用侧面 BOOT 和触摸屏两颗按键操作。连接 SpotPear 1.54 寸板，即可从此页面烧录。
 		</p>
 
@@ -389,7 +389,7 @@
 			{:else if stage === 'done'}
 				<div class="notice ok">
 					<strong>安装完成。</strong>
-					<p>屏幕会先闪几下，然后出现白色 PERCH。如果仍然全黑，拔掉 USB，按电源键（不要按 BOOT）再开机。</p>
+					<p>屏幕应亮起并显示白色 PERCH。如果仍然全黑，拔掉 USB，按电源键再开机。按住 BOOT 会停在下载模式。</p>
 				</div>
 				<div class="actions"><button on:click={startOver}>烧录另一块开发板</button></div>
 			{:else}
