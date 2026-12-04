@@ -8,6 +8,7 @@
 #include "buttons.h"
 #include "chorus.h"
 #include "display.h"
+#include "font_receiver.h"
 #include "chinese_text.h"
 #if LYREBIRD_FONT_UPLOAD
 #include "font_receiver.h"
@@ -37,5 +38,6 @@ void setup() {
 }
 
 void loop() {
+    fontReceiverPoll();
     appBirdnetLoop();
 }
