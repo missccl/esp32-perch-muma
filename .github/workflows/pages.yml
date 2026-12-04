@@ -29,6 +29,9 @@ jobs:
       - name: Configure Pages
         id: pages
         uses: actions/configure-pages@v5
+        with:
+          # The first run finds no Pages site until this turns it on for Actions.
+          enablement: true
 
       - name: Build installer
         working-directory: web
