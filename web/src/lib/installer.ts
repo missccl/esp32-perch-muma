@@ -250,6 +250,14 @@ export class Installer {
 		});
 	}
 
+	/** Wipe the whole flash, including any firmware written by an earlier install. */
+	async erase(onLog: (line: string) => void): Promise<void> {
+		if (!this.loader) throw new Error('尚未连接设备');
+		onLog('--- 正在擦除整片闪存');
+		await this.loader.eraseFlash();
+		onLog('--- 闪存已擦除');
+	}
+
 	/**
 	 * Release the board so it runs whatever is in flash.
 	 *
