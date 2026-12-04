@@ -210,10 +210,8 @@
 			);
 			if (!res.ok) throw new Error(`固件镜像 HTTP 错误：${res.status}`);
 			const image = new Uint8Array(await res.arrayBuffer());
-			const declaredBytes = Number(res.headers.get('content-length'));
-			if (declaredBytes > 0 && declaredBytes !== image.byteLength) {
-				throw new Error('固件下载不完整。');
-			}
+			// Pages gzips the .bin. The browser has already decoded the body, so
+			// Content-Length is the compressed size and is smaller than the image.
 			if (image.byteLength < 0x10000 || image[0] !== 0xe9) {
 				throw new Error('下载内容不是合并的 ESP32 固件镜像。');
 			}
