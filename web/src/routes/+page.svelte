@@ -33,7 +33,7 @@
 	const LD_JSON = `<script type="application/ld+json">${jsonLd()}</scr` + 'ipt>';
 	const ogImage = OG_IMAGE.startsWith('http') ? OG_IMAGE : asset(OG_IMAGE);
 
-	type Stage = 'idle' | 'connecting' | 'ready' | 'flashing' | 'done' | 'error';
+	type Stage = 'idle' | 'connecting' | 'ready' | 'erasing' | 'flashing' | 'done' | 'error';
 
 	let backdrop: HTMLCanvasElement;
 	let galaxy: GalaxyHandle | null = null;
@@ -61,6 +61,7 @@
 	let cardNote = '';
 	let cardBusy = false;
 	let cardAbort: AbortController | null = null;
+	let flashErased = false;
 	$: mismatch = detected !== null && board !== null && detected.id !== board.id;
 	$: canInstall =
 		stage === 'ready' && detected !== null && board !== null && detected.id === board.id;
@@ -199,6 +200,21 @@
 		}
 	}
 
+	async function eraseDevice() {
+		if (stage !== 'ready' || !board || !detected || detected.id !== board.id) return;
+		error = '';
+		errorHint = '';
+		stage = 'erasing';
+		try {
+			await installer.erase(addLog);
+			flashErased = true;
+			stage = 'ready';
+		} catch (e) {
+			fail(e, '闪存擦除失败。');
+			await installer.disconnect();
+		}
+	}
+
 	async function install() {
 		if (stage !== 'ready' || !board || !detected || detected.id !== board.id) return;
 		error = '';
@@ -239,6 +255,7 @@
 		errorHint = '';
 		log = [];
 		progress = 0;
+		flashErased = false;
 		stage = 'idle';
 	}
 
@@ -392,14 +409,24 @@
 					<p>屏幕应亮起并显示白色 PERCH。如果仍然全黑，拔掉 USB，按电源键再开机。按住 BOOT 会停在下载模式。</p>
 				</div>
 				<div class="actions"><button on:click={startOver}>烧录另一块开发板</button></div>
+			{:else if stage === 'erasing'}
+				<p class="note">正在擦除整片闪存。请不要拔掉 USB。擦除后屏幕会全黑，需要马上再安装。</p>
 			{:else}
 				<div class="actions">
 					<button class="primary" on:click={install} disabled={!canInstall}>
 						安装 Lyrebird
 					</button>
+					<button on:click={eraseDevice} disabled={!canInstall}>擦除闪存</button>
 				</div>
+				{#if flashErased}
+					<div class="notice ok">
+						<strong>闪存已擦除。</strong>
+						<p>旧程序已经清掉。现在点安装。安装完成前屏幕会保持全黑。</p>
+					</div>
+				{/if}
 				<p class="note">
 					将引导程序、分区表和固件作为一个镜像写入，约需一分钟。
+					擦除会清掉开发板上一次写入的程序，然后再点安装。
 					{#if meta}<span class="mono">版本 {meta.version}</span>{/if}
 				</p>
 			{/if}
