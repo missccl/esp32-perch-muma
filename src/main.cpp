@@ -3,6 +3,7 @@
 
 #include "app_birdnet.h"
 #include "audio.h"
+#include "board_config.h"
 #include "board_power.h"
 #include "buttons.h"
 #include "chorus.h"
@@ -14,6 +15,9 @@
 #include "ui.h"
 
 void setup() {
+    pinMode(board::LCD_BL, OUTPUT);
+    digitalWrite(board::LCD_BL, board::LCD_BL_ACTIVE_LOW ? LOW : HIGH);
+
     Serial.setRxBufferSize(4096);
     Serial.begin(115200);
     Serial.println("Lyrebird + BirdNET starting on SpotPear ESP32-S3 1.54 MUMA");

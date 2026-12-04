@@ -5,6 +5,7 @@
 #include <SPI.h>
 
 #include "board_config.h"
+#include "chinese_text.h"
 #include "display.h"
 
 SdFs s_sdfat;
@@ -115,9 +116,8 @@ bool receiveFile(const char* name, uint32_t expectedSize, uint32_t expectedCrc) 
 void fontReceiverRun() {
     Serial.setRxBufferSize(4096);
     s_sdfat.end();
-    if (!s_sdfat.begin(board::SD_CS, SD_SCK_MHZ(1))) {
-        Serial.printf("FONT_ERROR SdFat init code=%02X data=%02X\n",
-                      s_sdfat.card()->errorCode(), s_sdfat.card()->errorData());
+    if (!sdCardMount()) {
+        Serial.println("FONT_ERROR SdFat init");
         return;
     }
     displayGfx().fillScreen(RGB565_BLACK);

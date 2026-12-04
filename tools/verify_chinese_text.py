@@ -20,6 +20,11 @@ public:
 };
 static FakeSerial Serial;
 static void delay(uint32_t) {}
+constexpr int OUTPUT = 1;
+constexpr int HIGH = 1;
+constexpr int LOW = 0;
+static void pinMode(int, int) {}
+static void digitalWrite(int, int) {}
 '''
 
 SDFAT_STUB = r'''
@@ -28,6 +33,11 @@ SDFAT_STUB = r'''
 #include <cstddef>
 #define O_READ 0
 #define SD_SCK_MHZ(mhz) (mhz)
+const int USER_SPI_BEGIN = 2;
+const int DEDICATED_SPI = 1;
+struct SdSpiConfig {
+    SdSpiConfig(int, int, int, void*) {}
+};
 class FsFile {
 public:
     FsFile() = default;
@@ -45,6 +55,9 @@ public:
 class SdFs {
 public:
     bool begin(int, int) { return false; }
+    template <typename Config>
+    bool begin(const Config&) { return false; }
+    void end() {}
     FsFile open(const char*, int) { return FsFile(); }
     bool exists(const char*) const { return false; }
     FakeCard* card() { return &card_; }

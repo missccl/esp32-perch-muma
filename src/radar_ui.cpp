@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "chinese_text.h"
 #include "display.h"
 #include "ui.h"
 
@@ -220,6 +221,8 @@ void radarUiDraw(const RadarState& state) {
         s_canvas->flush();
     }
     drawCardinals();
+    cornerText(4, 20, 1, sdCardMounted() ? C_TICK : rgb565(255, 80, 70),
+               sdCardMounted() ? "TF" : "NO TF");
     cornerText(4, 206, 1, C_TICK, "TGT");
     cornerRight(236, 206, 1, C_TICK, "SIG");
 

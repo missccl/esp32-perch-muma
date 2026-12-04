@@ -282,8 +282,32 @@ export class Installer {
 		this.loader = null;
 	}
 
+	private async bootApplication(): Promise<void> {
+		if (!this.transport) return;
+		const usbJtag = this.portIds()?.pid === ROM_BOOTLOADER_PID;
+		if (!usbJtag) {
+			await this.releaseToRun();
+			return;
+		}
+		// Native USB-JTAG ignores the UART EN/IO0 wiring. This is esptool's
+		// USB-JTAG reset, which leaves the chip running the flashed app.
+		// The classic RTS pulse instead holds it in reset, so the screen stays dark.
+		await this.transport.setRTS(false);
+		await this.transport.setDTR(false);
+		await sleep(100);
+		await this.transport.setDTR(true);
+		await this.transport.setRTS(false);
+		await sleep(100);
+		await this.transport.setRTS(true);
+		await this.transport.setDTR(false);
+		await sleep(100);
+		await this.transport.setRTS(false);
+		await this.transport.setDTR(false);
+		await sleep(200);
+	}
+
 	async disconnect(): Promise<void> {
-		await this.releaseToRun();
+		await this.bootApplication();
 		await this.teardown();
 	}
 }
