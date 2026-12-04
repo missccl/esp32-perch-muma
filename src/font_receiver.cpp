@@ -3,6 +3,8 @@
 #include <Arduino.h>
 #include <SdFat.h>
 #include <SPI.h>
+#include <ctype.h>
+#include <string.h>
 
 #include "board_config.h"
 #include "chinese_text.h"
@@ -42,8 +44,30 @@ bool fail(FsFile& file, const char* name, const String& reason) {
     return false;
 }
 
+bool allowedAsset(const char* name) {
+    if (!name || strstr(name, "..") || name[0] == '/') return false;
+    if (!strcmp(name, "NotoSansSC.ttf") || !strcmp(name, "OFL.txt")) return true;
+    if (strncmp(name, "birds/", 6) != 0) return false;
+    const char* slash = strchr(name + 6, '/');
+    if (!slash || slash == name + 6) return false;
+    if (strcmp(slash, "/sticker.rgb565") != 0 && strcmp(slash, "/meta.txt") != 0) return false;
+    for (const char* p = name; *p; p++) {
+        const unsigned char c = *p;
+        if (!(isalnum(c) || c == '_' || c == '.' || c == '-' || c == '/')) return false;
+    }
+    return true;
+}
+
+void ensureParents(const char* name) {
+    String full = String("/") + name;
+    for (int slash = full.indexOf('/', 1); slash > 0; slash = full.indexOf('/', slash + 1)) {
+        const String dir = full.substring(0, slash);
+        if (!s_sdfat.exists(dir.c_str())) s_sdfat.mkdir(dir.c_str());
+    }
+}
+
 bool receiveFile(const char* name, uint32_t expectedSize, uint32_t expectedCrc) {
-    if (strcmp(name, "NotoSansSC.ttf") != 0 && strcmp(name, "OFL.txt") != 0) {
+    if (!allowedAsset(name)) {
         Serial.println("FONT_ERROR unsupported filename");
         return false;
     }
@@ -52,12 +76,10 @@ bool receiveFile(const char* name, uint32_t expectedSize, uint32_t expectedCrc) 
         return false;
     }
 
-    if (s_sdfat.exists(name)) {
-        Serial.printf("FONT_ERROR %s already exists\n", name);
-        return false;
-    }
-
-    String partPath = String("/") + name + ".part";
+    ensureParents(name);
+    String finalPath = String("/") + name;
+    String partPath = finalPath + ".part";
+    if (s_sdfat.exists(partPath.c_str())) s_sdfat.remove(partPath.c_str());
     FsFile file = s_sdfat.open(partPath.c_str(), O_WRITE | O_CREAT | O_TRUNC);
     if (!file) {
         Serial.printf("FONT_ERROR cannot open %s\n", partPath.c_str());
@@ -88,11 +110,6 @@ bool receiveFile(const char* name, uint32_t expectedSize, uint32_t expectedCrc) 
         }
         const size_t written = file.write(s_chunk, actual);
         if (written != actual) {
-            Serial.printf("FONT_DEBUG write wanted=%u actual=%u position=%llu size=%llu code=%02X data=%02X\n",
-                          (unsigned)actual, (unsigned)written,
-                          (unsigned long long)file.position(),
-                          (unsigned long long)file.fileSize(),
-                          s_sdfat.card()->errorCode(), s_sdfat.card()->errorData());
             return fail(file, name, "write failed");
         }
         received += actual;
@@ -103,8 +120,9 @@ bool receiveFile(const char* name, uint32_t expectedSize, uint32_t expectedCrc) 
     if (readLine() != "FONT_END") return fail(file, name, "missing end marker");
     if (received != expectedSize || crc != expectedCrc) return fail(file, name, "file crc mismatch");
     file.close();
-    if (!s_sdfat.rename(partPath.c_str(), name)) {
-        removePartial(name);
+    if (s_sdfat.exists(finalPath.c_str())) s_sdfat.remove(finalPath.c_str());
+    if (!s_sdfat.rename(partPath.c_str(), finalPath.c_str())) {
+        s_sdfat.remove(partPath.c_str());
         Serial.println("FONT_ERROR rename failed");
         return false;
     }
@@ -123,24 +141,48 @@ void fontReceiverRun() {
     displayGfx().fillScreen(RGB565_BLACK);
     displayGfx().setTextSize(2);
     displayGfx().setTextColor(RGB565_WHITE, RGB565_BLACK);
-    displayGfx().setCursor(12, 12);
-    displayGfx().print("FONT RECEIVER READY");
+    displayGfx().setCursor(8, 80);
+    displayGfx().print("TF WRITE");
     Serial.println("FONT_RECEIVER_READY");
-    Serial.setTimeout(3000);
+    Serial.setTimeout(8000);
 
     while (true) {
-        char name[32] = {0};
+        char name[96] = {0};
         uint32_t size = 0;
         uint32_t crc = 0;
         const String line = readLine();
         if (line.length() == 0) continue;
-        if (sscanf(line.c_str(), "FONT_BEGIN %31s %lu %8lx", name, &size, &crc) != 3) {
+        if (line == "ASSET_END") {
+            Serial.println("ASSET_DONE");
+            delay(200);
+            esp_restart();
+        }
+        if (sscanf(line.c_str(), "FONT_BEGIN %95s %lu %8lx", name, &size, &crc) != 3) {
             Serial.println("FONT_ERROR invalid begin");
             continue;
         }
-        if (receiveFile(name, size, crc)) {
-            delay(300);
-            esp_restart();
+        receiveFile(name, size, crc);
+    }
+}
+
+void fontReceiverPoll() {
+    static String line;
+    static uint32_t lastBeacon = 0;
+    if (Serial && millis() - lastBeacon >= 2000) {
+        lastBeacon = millis();
+        Serial.println("PERCH_READY");
+    }
+    while (Serial.available()) {
+        const char c = (char)Serial.read();
+        if (c != '\n') {
+            if (line.length() < 40) line += c;
+            continue;
         }
+        line.trim();
+        if (line == "PERCH_ASSET") {
+            line = "";
+            fontReceiverRun();
+        }
+        line = "";
     }
 }

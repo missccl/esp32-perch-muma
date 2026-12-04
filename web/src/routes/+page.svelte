@@ -28,6 +28,7 @@
 		REPO_URL,
 		jsonLd
 	} from '$lib/seo';
+	import { writeCardAssets } from '$lib/assets';
 
 	const LD_JSON = `<script type="application/ld+json">${jsonLd()}</scr` + 'ipt>';
 	const ogImage = OG_IMAGE.startsWith('http') ? OG_IMAGE : asset(OG_IMAGE);
@@ -57,6 +58,9 @@
 	// VID/PID of the port we last tried, so a failure can be explained in terms of
 	// the board it actually was.
 	let portIds: { vid: number; pid: number } | null = null;
+	let cardNote = '';
+	let cardBusy = false;
+	let cardAbort: AbortController | null = null;
 	$: mismatch = detected !== null && board !== null && detected.id !== board.id;
 	$: canInstall =
 		stage === 'ready' && detected !== null && board !== null && detected.id === board.id;
@@ -238,6 +242,20 @@
 		stage = 'idle';
 	}
 
+	async function loadCard() {
+		cardAbort?.abort();
+		cardAbort = new AbortController();
+		cardBusy = true;
+		cardNote = '请选择正在运行的开发板（不要按住 BOOT）';
+		try {
+			await writeCardAssets((message) => (cardNote = message), cardAbort.signal);
+		} catch (cause) {
+			cardNote = cause instanceof Error ? cause.message : '写入失败';
+		} finally {
+			cardBusy = false;
+		}
+	}
+
 	// --- Fallback path, for browsers and machines without working Web Serial ---
 
 	$: manualCommand = board
@@ -291,7 +309,7 @@
 			<span>ESP32-S3R8 · 8 MB PSRAM · 16 MB 闪存</span><b>/</b>
 			<span>2423 种鸟类 · 12724 个音节</span><b>/</b>
 			<span>22.05 kHz 设备端实时合成</span><b>/</b>
-			<span>无需 SD 卡和音频样本</span>
+			<span>中文和贴纸放在 TF 卡</span>
 		</p>
 
 		<p class="lede">
@@ -300,8 +318,8 @@
 			不保存录音：每个音符都由气囊压力与鸣管张力这两个真实鸟类也会控制的参数计算而来。
 		</p>
 		<p class="lede">
-			开机进入<b>群鸟合唱</b>：每次从 12 种鸟类中各选两只，按泊松过程轮流鸣唱，
-			每隔几分钟更换一批。这块板用侧面 BOOT 和触摸屏两颗按键操作。连接 SpotPear 1.54 寸板，即可从此页面烧录。
+			开机后屏幕先闪几下，再显示白色 PERCH，然后进入雷达。侧面 BOOT 开始或停止录音，触摸屏幕切换合唱和独奏。
+			这块板用侧面 BOOT 和触摸屏两颗按键操作。连接 SpotPear 1.54 寸板，即可从此页面烧录。
 		</p>
 
 		<p class="note">开发板是 240 × 240 ST7789 屏。侧面 BOOT 和触摸屏是两颗按键；另一侧是硬件电源键。</p>
@@ -371,7 +389,7 @@
 			{:else if stage === 'done'}
 				<div class="notice ok">
 					<strong>安装完成。</strong>
-					<p>开发板将重启并进入群鸟合唱。如果仍停留在下载模式，请按一次 PWR 键关机再开机。</p>
+					<p>屏幕会先闪几下，然后出现白色 PERCH。如果仍然全黑，拔掉 USB，按电源键（不要按 BOOT）再开机。</p>
 				</div>
 				<div class="actions"><button on:click={startOver}>烧录另一块开发板</button></div>
 			{:else}
@@ -419,10 +437,27 @@
 				</div>
 			{/if}
 		</section>
+
+		<section class="step">
+			<h2><span class="num">04</span> 写入中文字体和贴纸</h2>
+			<p>
+				开发板已经开机、屏幕出现 PERCH 之后，用这个按钮把中文字体和鸟类贴纸写到 TF 卡。
+				字体约 17 MB。全部贴纸约 2400 张，需要较长时间，可以随时取消。
+			</p>
+			<div class="actions">
+				<button class="primary" on:click={loadCard} disabled={cardBusy}>
+					{cardBusy ? '正在写入…' : '写入中文字体和贴纸'}
+				</button>
+				{#if cardBusy}
+					<button on:click={() => cardAbort?.abort()}>取消</button>
+				{/if}
+			</div>
+			{#if cardNote}<p class="note">{cardNote}</p>{/if}
+		</section>
 	{/if}
 
 	<section class="step" id="manual">
-		<h2><span class="num">04</span> 不使用 Web Serial 手动烧录</h2>
+		<h2><span class="num">05</span> 不使用 Web Serial 手动烧录</h2>
 		<p>
 			适用于 Safari、移动端浏览器，或 USB 选择框没有设备的情况。
 			使用 <a href="https://docs.espressif.com/projects/esptool/en/latest/esp32/">esptool</a>
@@ -607,12 +642,6 @@
 		color: var(--ink-dim);
 	}
 
-	.lede b {
-		color: var(--ink);
-		font-weight: 600;
-	}
-
-/* Board-specific media is only shown after it is recorded on this board. */
 	/* ------------------------------------------------------------------- steps -- */
 
 	.step {

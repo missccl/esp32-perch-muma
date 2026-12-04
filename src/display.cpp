@@ -138,11 +138,22 @@ static EarlyBacklight s_earlyBacklight;
 
 bool boardDisplayBegin() {
     pinMode(board::LCD_BL, OUTPUT);
+    // Blink both levels so a working panel is visible whichever way the MOSFET is wired.
+    for (int i = 0; i < 3; i++) {
+        setBacklight(true);
+        delay(150);
+        setBacklight(false);
+        delay(150);
+    }
     setBacklight(true);
-    if (!s_gfx.begin(40000000)) return false;
+    if (!s_gfx.begin(20000000)) return false;
     // SpotPear ST7789 panel tweak shipped with their 1.54 firmware.
     s_bus.writeC8D8(0xBB, 0x38);
-    s_gfx.fillScreen(RGB565_BLACK);
+    s_gfx.fillScreen(RGB565_WHITE);
+    s_gfx.setTextColor(RGB565_BLACK, RGB565_WHITE);
+    s_gfx.setTextSize(3);
+    s_gfx.setCursor(48, 96);
+    s_gfx.print("PERCH");
     return true;
 }
 

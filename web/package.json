@@ -5,6 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev",
+    "prepare-assets": "mkdir -p static/assets/fonts && cp ../assets/fonts/NotoSansSC.ttf ../assets/fonts/OFL.txt static/assets/fonts/ && cp ../assets/species-map.json static/assets/species-map.json",
+    "predev": "npm run prepare-assets",
+    "prebuild": "npm run prepare-assets",
     "build": "vite build",
     "preview": "vite preview",
     "start": "sirv build --host 0.0.0.0 --port ${PORT:-3000} --etag",

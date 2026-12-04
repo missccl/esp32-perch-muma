@@ -16,8 +16,8 @@ constexpr int8_t LCD_CS = 5;
 constexpr int8_t LCD_DC = 47;
 constexpr int8_t LCD_RST = 38;
 constexpr int8_t LCD_BL = 42;
-// Backlight MOSFET is on when the GPIO is low.
-constexpr bool LCD_BL_ACTIVE_LOW = true;
+// Backlight LED is switched by an N-channel MOSFET: GPIO high turns it on.
+constexpr bool LCD_BL_ACTIVE_LOW = false;
 
 // CST816 touch, its own I2C bus (not the codec bus).
 constexpr int8_t TP_SDA = 11;
