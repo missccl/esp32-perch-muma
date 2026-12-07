@@ -8,6 +8,12 @@
 #include <freetype/ftsynth.h>
 #include <SdFat.h>
 #include <SPI.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+#ifdef ESP_PLATFORM
+#include <driver/gpio.h>
+#endif
 
 #include "bird_cache.h"
 #include "board_config.h"
@@ -23,6 +29,31 @@ bool s_ready = false;
 bool s_sdMounted = false;
 uint32_t s_fontWeight = 400;
 uint16_t s_pixels[480 * 64];
+char s_sdLog[1024] = "";
+size_t s_sdLogLen = 0;
+
+void sdLogReset() {
+    s_sdLog[0] = '\0';
+    s_sdLogLen = 0;
+}
+
+void sdLogLine(const char* fmt, ...) {
+    char line[160];
+    va_list args;
+    va_start(args, fmt);
+    const int n = vsnprintf(line, sizeof(line), fmt, args);
+    va_end(args);
+    if (n <= 0) return;
+    Serial.println(line);
+    if (s_sdLogLen + 2 < sizeof(s_sdLog)) {
+        const size_t avail = sizeof(s_sdLog) - s_sdLogLen - 2;
+        const size_t copyLen = (size_t)n < avail ? (size_t)n : avail;
+        memcpy(s_sdLog + s_sdLogLen, line, copyLen);
+        s_sdLogLen += copyLen;
+        s_sdLog[s_sdLogLen++] = '\n';
+        s_sdLog[s_sdLogLen] = '\0';
+    }
+}
 
 const char* const FONT_PATHS[] = {
     "/NotoSansSC.ttf",
@@ -203,16 +234,94 @@ bool chineseTextSetWeight(uint16_t weight) {
 
 bool sdCardMounted() { return s_sdMounted; }
 
+void sdCardSetMounted(bool mounted) { s_sdMounted = mounted; }
+
+const char* sdCardLastLog() { return s_sdLog; }
+
 bool sdCardMount() {
+    sdLock();
+    sdLogReset();
+    s_sdMounted = false;
+    sdLogLine("sd: mount start pins sck=%d mosi=%d miso=%d cs=%d",
+              (int)board::SD_SCK, (int)board::SD_MOSI, (int)board::SD_MISO, (int)board::SD_CS);
+
+#ifdef ESP_PLATFORM
+    struct Attempt {
+        uint32_t hz;
+        uint8_t mode;
+        const char* label;
+    };
+    const Attempt attempts[] = {
+        {SD_SCK_MHZ(10), DEDICATED_SPI, "10MHz-dedicated"},
+        {SD_SCK_MHZ(4), DEDICATED_SPI, "4MHz-dedicated"},
+        {SD_SCK_MHZ(1), SHARED_SPI, "1MHz-shared"},
+        {400000UL, SHARED_SPI, "400kHz-shared"},
+    };
+    uint8_t lastErrCode = 0;
+    uint8_t lastErrData = 0;
+    bool cardDetected = false;
+
+    for (const Attempt& attempt : attempts) {
+        s_sdfat.end();
+        SPI.end();
+        pinMode(board::SD_CS, OUTPUT);
+        digitalWrite(board::SD_CS, HIGH);
+        // SdFat's plain begin() calls SPI.begin() with no pins and lands on the
+        // ESP32-S3 defaults (11/12/13), which are the touch bus, not the TF slot.
+        // Re-initializing SPI on every retry is required because s_sdfat.end()
+        // calls SPI.end(), which otherwise leaves subsequent USER_SPI_BEGIN
+        // retries talking to a closed bus.
+        SPI.begin(board::SD_SCK, board::SD_MISO, board::SD_MOSI, -1);
+        gpio_pullup_en((gpio_num_t)board::SD_MISO);
+        gpio_pullup_en((gpio_num_t)board::SD_MOSI);
+        delay(20);
+        // Send >= 80 idle clocks with CS high before CMD0.
+        SPI.beginTransaction(SPISettings(400000, MSBFIRST, SPI_MODE0));
+        for (int i = 0; i < 10; i++) SPI.transfer(0xFF);
+        SPI.endTransaction();
+
+        const SdSpiConfig config(board::SD_CS, USER_SPI_BEGIN | attempt.mode, attempt.hz, &SPI);
+        if (!s_sdfat.cardBegin(config)) {
+            lastErrCode = s_sdfat.card() ? s_sdfat.card()->errorCode() : 0xFF;
+            lastErrData = s_sdfat.card() ? s_sdfat.card()->errorData() : 0xFF;
+            sdLogLine("sd: try %s cardBegin fail code=%02X data=%02X",
+                      attempt.label, lastErrCode, lastErrData);
+            continue;
+        }
+        cardDetected = true;
+        const uint32_t sectors = s_sdfat.card()->sectorCount();
+        const uint32_t mb = (uint32_t)(((uint64_t)sectors * 512ULL) / (1024ULL * 1024ULL));
+        const uint8_t cardType = s_sdfat.card()->type();
+        if (s_sdfat.volumeBegin()) {
+            const uint8_t fatType = s_sdfat.vol()->fatType();
+            const char* fsName = fatType == FAT_TYPE_EXFAT ? "exFAT"
+                               : fatType == 32             ? "FAT32"
+                               : fatType == 16             ? "FAT16"
+                                                           : "FAT?";
+            s_sdMounted = true;
+            sdLogLine("sd: mounted via %s cardType=%u size=%luMB fs=%s",
+                      attempt.label, (unsigned)cardType, (unsigned long)mb, fsName);
+            break;
+        }
+        lastErrCode = s_sdfat.card()->errorCode();
+        lastErrData = s_sdfat.card()->errorData();
+        sdLogLine("sd: card OK via %s (type=%u size=%luMB) but volumeBegin failed (code=%02X data=%02X) — format needed?",
+                  attempt.label, (unsigned)cardType, (unsigned long)mb, lastErrCode, lastErrData);
+        // No need to retry slower speeds if the card responded cleanly and only the filesystem failed.
+        break;
+    }
+
+    if (!s_sdMounted) {
+        s_sdfat.end();
+        sdLogLine("sd: mount failed cardDetected=%d code=%02X data=%02X",
+                  cardDetected ? 1 : 0, lastErrCode, lastErrData);
+    }
+#else
     pinMode(board::SD_CS, OUTPUT);
     digitalWrite(board::SD_CS, HIGH);
-    // SdFat's plain begin() calls SPI.begin() with no pins and lands on the
-    // ESP32-S3 defaults (11/12/13), which are the touch bus, not the TF slot.
     SPI.begin(board::SD_SCK, board::SD_MISO, board::SD_MOSI, -1);
     delay(50);
     const uint32_t speeds[] = {SD_SCK_MHZ(10), SD_SCK_MHZ(4), SD_SCK_MHZ(1)};
-    sdLock();
-    s_sdMounted = false;
     for (uint32_t speed : speeds) {
         const SdSpiConfig config(board::SD_CS, USER_SPI_BEGIN | DEDICATED_SPI, speed, &SPI);
         if (s_sdfat.begin(config)) {
@@ -221,13 +330,14 @@ bool sdCardMount() {
         }
         s_sdfat.end();
     }
-    sdUnlock();
     if (!s_sdMounted) {
-        Serial.printf("sd: mount failed code=%02X data=%02X\n",
-                      s_sdfat.card()->errorCode(), s_sdfat.card()->errorData());
+        sdLogLine("sd: mount failed code=%02X data=%02X",
+                  s_sdfat.card()->errorCode(), s_sdfat.card()->errorData());
     } else {
-        Serial.println("sd: TF card mounted");
+        sdLogLine("sd: TF card mounted");
     }
+#endif
+    sdUnlock();
     return s_sdMounted;
 }
 

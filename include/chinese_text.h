@@ -5,6 +5,8 @@
 void chineseTextBegin();
 bool sdCardMount();
 bool sdCardMounted();
+void sdCardSetMounted(bool mounted);
+const char* sdCardLastLog();
 bool chineseTextReady();
 bool chineseTextSetWeight(uint16_t weight);
 int chineseTextWidth(const char* text, uint8_t size);

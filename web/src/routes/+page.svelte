@@ -29,6 +29,7 @@
 		jsonLd
 	} from '$lib/seo';
 	import { writeCardAssets } from '$lib/assets';
+	import { SerialMonitor } from '$lib/monitor';
 
 	const LD_JSON = `<script type="application/ld+json">${jsonLd()}</scr` + 'ipt>';
 	const ogImage = OG_IMAGE.startsWith('http') ? OG_IMAGE : asset(OG_IMAGE);
@@ -62,6 +63,18 @@
 	let cardBusy = false;
 	let cardAbort: AbortController | null = null;
 	let flashErased = false;
+
+	// Serial monitor & TF diagnostics/format state
+	const monitor = new SerialMonitor();
+	let monitorOpen = false;
+	let monitorBusy = false;
+	let monitorNote = '';
+	let monitorError = '';
+	let monitorLines: string[] = [];
+	let monitorEl: HTMLPreElement | null = null;
+	let monitorCopied = false;
+	let formatConfirm = false;
+
 	$: mismatch = detected !== null && board !== null && detected.id !== board.id;
 	$: canInstall =
 		stage === 'ready' && detected !== null && board !== null && detected.id === board.id;
@@ -92,7 +105,10 @@
 		}
 	});
 
-	onDestroy(() => galaxy?.destroy());
+	onDestroy(() => {
+		galaxy?.destroy();
+		void monitor.close();
+	});
 
 	function fail(e: unknown, fallback: string) {
 		const message = e instanceof Error ? e.message : String(e);
@@ -151,6 +167,7 @@
 	}
 
 	async function connect(showAll = false) {
+		if (monitorOpen) await disconnectMonitor();
 		error = '';
 		errorHint = '';
 		log = [];
@@ -260,6 +277,7 @@
 	}
 
 	async function loadCard() {
+		if (monitorOpen) await disconnectMonitor();
 		cardAbort?.abort();
 		cardAbort = new AbortController();
 		cardBusy = true;
@@ -271,6 +289,143 @@
 		} finally {
 			cardBusy = false;
 		}
+	}
+
+	function appendMonitorLine(line: string) {
+		monitorLines = [...monitorLines, line].slice(-1200);
+		if (line.includes('SD_DIAG_END ok=1')) {
+			monitorNote = 'TF 卡检测成功。';
+		} else if (line.includes('SD_DIAG_END ok=0')) {
+			monitorNote = 'TF 卡仍未挂载。可以下载日志发给我分析，或尝试下方的“格式化 TF 卡”。';
+		} else if (line.includes('SD_FORMAT_DONE ok=1')) {
+			monitorNote = 'TF 卡格式化并重新挂载成功！';
+		} else if (line.includes('SD_FORMAT_ERROR')) {
+			monitorNote = 'TF 卡格式化失败，请查看下方日志或下载日志分析。';
+		}
+		queueMicrotask(() => {
+			if (monitorEl) monitorEl.scrollTop = monitorEl.scrollHeight;
+		});
+	}
+
+	function handleMonitorState(connected: boolean, note?: string) {
+		monitorOpen = connected;
+		if (note) monitorNote = note;
+		if (!connected) formatConfirm = false;
+	}
+
+	async function connectMonitor(showAll = false): Promise<boolean> {
+		monitorError = '';
+		monitorBusy = true;
+		try {
+			await monitor.open(showAll, appendMonitorLine, handleMonitorState);
+			return true;
+		} catch (e) {
+			const message = e instanceof Error ? e.message : String(e);
+			if (!/No port selected|cancelled|The user aborted|NotFoundError/i.test(message)) {
+				monitorError = /[\u4e00-\u9fff]/.test(message)
+					? message
+					: `无法打开串口：${message}`;
+			}
+			return false;
+		} finally {
+			monitorBusy = false;
+		}
+	}
+
+	async function disconnectMonitor() {
+		monitorError = '';
+		formatConfirm = false;
+		await monitor.close(handleMonitorState, appendMonitorLine);
+	}
+
+	async function ensureMonitorOpen(): Promise<boolean> {
+		if (monitor.isOpen()) return true;
+		return connectMonitor(false);
+	}
+
+	async function runCardDiagnose() {
+		monitorError = '';
+		formatConfirm = false;
+		if (!(await ensureMonitorOpen())) return;
+		monitorNote = '正在获取设备信息并诊断 TF 卡…';
+		try {
+			await monitor.send('PERCH_INFO', appendMonitorLine);
+			await monitor.send('PERCH_SD_DIAG', appendMonitorLine);
+		} catch (e) {
+			monitorError = e instanceof Error ? e.message : '发送诊断命令失败。';
+		}
+	}
+
+	async function runCardFormat() {
+		monitorError = '';
+		formatConfirm = false;
+		if (!(await ensureMonitorOpen())) return;
+		monitorNote = '正在格式化 TF 卡（FAT32/exFAT），请不要拔掉 USB 或 TF 卡…';
+		try {
+			await monitor.send('PERCH_SD_FORMAT', appendMonitorLine);
+		} catch (e) {
+			monitorError = e instanceof Error ? e.message : '发送格式化命令失败。';
+		}
+	}
+
+	async function rebootFromMonitor() {
+		monitorError = '';
+		formatConfirm = false;
+		if (!(await ensureMonitorOpen())) return;
+		monitorNote = '已发送重启命令，开发板重启后可能需要重新点击“打开串口”。';
+		try {
+			await monitor.send('PERCH_REBOOT', appendMonitorLine);
+		} catch (e) {
+			monitorError = e instanceof Error ? e.message : '发送重启命令失败。';
+		}
+	}
+
+	function downloadMonitorLog() {
+		if (!monitorLines.length) return;
+		const now = new Date();
+		const stamp = [
+			now.getFullYear(),
+			String(now.getMonth() + 1).padStart(2, '0'),
+			String(now.getDate()).padStart(2, '0'),
+			'-',
+			String(now.getHours()).padStart(2, '0'),
+			String(now.getMinutes()).padStart(2, '0'),
+			String(now.getSeconds()).padStart(2, '0')
+		].join('');
+		const header = [
+			`# Perch Serial Log`,
+			`# Firmware manifest: ${meta?.version ?? 'unknown'}`,
+			`# Exported: ${now.toISOString()}`,
+			''
+		].join('\n');
+		const blob = new Blob([header + monitorLines.join('\n') + '\n'], {
+			type: 'text/plain;charset=utf-8'
+		});
+		const url = URL.createObjectURL(blob);
+		const a = document.createElement('a');
+		a.href = url;
+		a.download = `perch-serial-log-${stamp}.txt`;
+		document.body.appendChild(a);
+		a.click();
+		a.remove();
+		URL.revokeObjectURL(url);
+	}
+
+	async function copyMonitorLog() {
+		if (!monitorLines.length) return;
+		try {
+			await navigator.clipboard.writeText(monitorLines.join('\n'));
+			monitorCopied = true;
+			setTimeout(() => (monitorCopied = false), 1500);
+		} catch {
+			// clipboard blocked; text is selectable
+		}
+	}
+
+	function clearMonitorLog() {
+		monitorLines = [];
+		monitorNote = '';
+		monitorError = '';
 	}
 
 	// --- Fallback path, for browsers and machines without working Web Serial ---
@@ -481,10 +636,79 @@
 			</div>
 			{#if cardNote}<p class="note">{cardNote}</p>{/if}
 		</section>
+
+		<section class="step" id="monitor">
+			<h2><span class="num">05</span> 串口监视器与 TF 卡诊断 / 格式化</h2>
+			<p>
+				先烧录上方最新固件并正常开机（不要按住 BOOT）。打开串口监视器即可查看实时调试日志、一键诊断 TF 卡（SPI 与 1-bit SDMMC 探测），
+				或在开发板上直接将 TF 卡格式化为 FAT32 / exFAT，并下载完整日志用于排障。
+			</p>
+			<div class="actions">
+				{#if monitorOpen}
+					<button on:click={disconnectMonitor}>断开串口</button>
+				{:else}
+					<button class="primary" on:click={() => connectMonitor(false)} disabled={monitorBusy}>
+						{monitorBusy ? '正在打开串口…' : '打开串口监视器'}
+					</button>
+					<button on:click={() => connectMonitor(true)} disabled={monitorBusy}>
+						显示全部端口
+					</button>
+				{/if}
+				<button on:click={runCardDiagnose} disabled={monitorBusy || cardBusy}>
+					诊断 TF 卡
+				</button>
+				<button
+					class="danger"
+					on:click={() => (formatConfirm = true)}
+					disabled={monitorBusy || cardBusy}
+				>
+					格式化 TF 卡
+				</button>
+				<button on:click={rebootFromMonitor} disabled={!monitorOpen || monitorBusy}>
+					重启开发板
+				</button>
+			</div>
+
+			{#if formatConfirm}
+				<div class="notice warn">
+					<strong>确认格式化 TF 卡？</strong>
+					<p>
+						这会清空 TF 卡上的所有现有文件并重新创建 FAT32（≤ 32 GB）或 exFAT（&gt; 32 GB）文件系统。
+						请确认已插入 TF 卡且开发板运行的是最新固件。
+					</p>
+					<div class="actions">
+						<button class="primary" on:click={runCardFormat}>确认格式化</button>
+						<button on:click={() => (formatConfirm = false)}>取消</button>
+					</div>
+				</div>
+			{/if}
+
+			{#if monitorError}
+				<div class="notice warn">
+					<strong>串口错误</strong>
+					<p class="mono errline">{monitorError}</p>
+				</div>
+			{/if}
+			{#if monitorNote}<p class="note">{monitorNote}</p>{/if}
+
+			<div class="actions">
+				<button on:click={downloadMonitorLog} disabled={!monitorLines.length}>
+					下载日志 (.txt)
+				</button>
+				<button on:click={copyMonitorLog} disabled={!monitorLines.length}>
+					{monitorCopied ? '已复制日志' : '复制日志'}
+				</button>
+				<button on:click={clearMonitorLog} disabled={!monitorLines.length}>清空日志</button>
+			</div>
+
+			<pre class="monitor-log" bind:this={monitorEl}>{monitorLines.length
+					? monitorLines.join('\n')
+					: '（尚未连接串口。点击“打开串口监视器”或“诊断 TF 卡”，然后选择运行中的开发板端口。）'}</pre>
+		</section>
 	{/if}
 
 	<section class="step" id="manual">
-		<h2><span class="num">05</span> 不使用 Web Serial 手动烧录</h2>
+		<h2><span class="num">06</span> 不使用 Web Serial 手动烧录</h2>
 		<p>
 			适用于 Safari、移动端浏览器，或 USB 选择框没有设备的情况。
 			使用 <a href="https://docs.espressif.com/projects/esptool/en/latest/esp32/">esptool</a>
@@ -514,7 +738,7 @@
 	</section>
 
 	<section class="step">
-		<h2><span class="num">05</span> 操作说明</h2>
+		<h2><span class="num">07</span> 操作说明</h2>
 		<p>这块 1.54 寸板只有两颗可以点击的键。侧面 BOOT 是第一颗，触摸屏任意位置是第二颗。另一侧按键只负责开关电源，固件读不到它。</p>
 		<p class="note">原来的三块触摸区（上一只、模式、下一只）收成这两颗键。录音流程两颗键都能用，结果页才把它们分开。</p>
 
@@ -865,6 +1089,24 @@
 		border: 0;
 		background: none;
 		font-size: inherit;
+	}
+
+	.monitor-log {
+		max-height: 20rem;
+		min-height: 7rem;
+		white-space: pre-wrap;
+		word-break: break-word;
+	}
+
+	button.danger {
+		color: var(--warn);
+		border-color: var(--rule);
+	}
+
+	button.danger:hover:not(:disabled) {
+		border-color: var(--warn);
+		background: var(--warn-soft);
+		color: var(--warn);
 	}
 
 	/* ----------------------------------------------------------------- footer -- */

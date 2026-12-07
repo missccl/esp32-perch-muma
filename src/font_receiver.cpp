@@ -9,6 +9,7 @@
 #include "board_config.h"
 #include "chinese_text.h"
 #include "display.h"
+#include "sd_tools.h"
 
 SdFs s_sdfat;
 
@@ -182,6 +183,21 @@ void fontReceiverPoll() {
         if (line == "PERCH_ASSET") {
             line = "";
             fontReceiverRun();
+        } else if (line == "PERCH_INFO") {
+            line = "";
+            sdToolsPrintInfo();
+        } else if (line == "PERCH_SD_DIAG") {
+            line = "";
+            sdToolsDiagnose();
+        } else if (line == "PERCH_SD_FORMAT") {
+            line = "";
+            sdToolsFormat();
+        } else if (line == "PERCH_REBOOT") {
+            line = "";
+            Serial.println("PERCH_REBOOTING");
+            Serial.flush();
+            delay(100);
+            esp_restart();
         }
         line = "";
     }
