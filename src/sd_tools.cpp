@@ -92,6 +92,9 @@ void sdToolsPrintInfo() {
                   (int)WiFi.status(),
                   WiFi.isConnected() ? WiFi.localIP().toString().c_str() : "0.0.0.0",
                   wifiPortalIsActive() ? 1 : 0);
+    char serverUrl[164] = {0};
+    const bool hasServer = wifiServerUrlLoad(serverUrl, sizeof(serverUrl));
+    Serial.printf("info: cloud configured=%d url=%s\n", hasServer ? 1 : 0, hasServer ? serverUrl : "");
     const char* lastLog = sdCardLastLog();
     if (lastLog && lastLog[0]) {
         Serial.println("info: last_sd_log_begin");

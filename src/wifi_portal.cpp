@@ -159,9 +159,11 @@ button.sec{background:#fff;color:#10161f;border-color:#b9c2ce;margin-left:8px}
 <input id="ssid" name="ssid" required maxlength="32" autocomplete="off" placeholder="输入 Wi-Fi 名称">
 <label for="pass">Wi-Fi 密码 (开放网络可留空)</label>
 <input id="pass" name="pass" type="password" maxlength="64" autocomplete="off" placeholder="输入密码">
+<label for="server">云端 BirdNET 服务器 URL (可选，留空用局域网主机)</label>
+<input id="server" name="server" type="url" maxlength="160" autocomplete="off" placeholder="https://用户名-perch-birdnet.hf.space">
 <button type="submit">保存并连接</button>
 </form>
-<p class="hint">连接成功后可在同一局域网通过 perch.local:8765 与识别主机通信。</p>
+<p class="hint">填写 Hugging Face Spaces / Cloud Run 地址后，无需室内电脑即可在花园直接识鸟。</p>
 </main>
 <script>
 async function scan(){
@@ -223,19 +225,24 @@ void handleScan() {
 void handleSave() {
     String ssid = s_http.arg("ssid");
     String pass = s_http.arg("pass");
+    String server = s_http.arg("server");
     ssid.trim();
-    if (!ssid.length() || ssid.length() > 32 || pass.length() > 64) {
+    server.trim();
+    if (!ssid.length() || ssid.length() > 32 || pass.length() > 64 || server.length() > 160) {
         s_http.send(400, "text/html; charset=utf-8",
                     "<!doctype html><meta charset=utf-8><body style='font-family:sans-serif;padding:20px'>"
-                    "<h2>Wi-Fi 名称无效</h2><p><a href='/'>返回重试</a></p></body>");
+                    "<h2>输入参数无效</h2><p><a href='/'>返回重试</a></p></body>");
         return;
     }
     wifiConfigSave(ssid.c_str(), pass.c_str());
-    Serial.printf("wifi: saved via portal ssid=%s\n", ssid.c_str());
+    if (server.length() > 0) {
+        wifiServerUrlSave(server.c_str());
+    }
+    Serial.printf("wifi: saved via portal ssid=%s server=%s\n", ssid.c_str(), server.c_str());
     s_http.send(200, "text/html; charset=utf-8",
                 "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
                 "<body style='font-family:sans-serif;padding:24px;color:#10161f'>"
-                "<h2>已保存 Wi-Fi 设置</h2>"
+                "<h2>已保存配置</h2>"
                 "<p>开发板正在关闭配网热点并连接到您的 Wi-Fi，请切回正常网络。</p></body>");
     s_pendingExit = true;
     s_pendingExitAt = millis() + 700;
@@ -284,7 +291,8 @@ bool wifiConfigSave(const char* ssid, const char* pass) {
 void wifiConfigClear() {
     Preferences prefs;
     if (prefs.begin(NVS_NAMESPACE, false)) {
-        prefs.clear();
+        prefs.remove("ssid");
+        prefs.remove("pass");
         prefs.end();
     }
 }
@@ -293,6 +301,49 @@ bool wifiConfigHasSsid() {
     char ssid[36];
     char pass[68];
     return wifiConfigLoad(ssid, sizeof(ssid), pass, sizeof(pass));
+}
+
+bool wifiServerUrlLoad(char* url, size_t cap) {
+    if (url && cap) url[0] = '\0';
+    Preferences prefs;
+    if (!prefs.begin(NVS_NAMESPACE, true)) return false;
+    String s = prefs.getString("server", "");
+    prefs.end();
+    s.trim();
+    while (s.endsWith("/")) s.remove(s.length() - 1);
+    if (!s.length()) return false;
+    if (url && cap) snprintf(url, cap, "%s", s.c_str());
+    return true;
+}
+
+bool wifiServerUrlSave(const char* url) {
+    Preferences prefs;
+    if (!prefs.begin(NVS_NAMESPACE, false)) return false;
+    if (!url || !url[0]) {
+        prefs.remove("server");
+        prefs.end();
+        return true;
+    }
+    String clean(url);
+    clean.trim();
+    while (clean.endsWith("/")) clean.remove(clean.length() - 1);
+    if (!clean.length()) {
+        prefs.remove("server");
+        prefs.end();
+        return true;
+    }
+    if (!clean.startsWith("http://") && !clean.startsWith("https://")) {
+        prefs.end();
+        return false;
+    }
+    prefs.putString("server", clean);
+    prefs.end();
+    return true;
+}
+
+bool wifiServerUrlConfigured() {
+    char url[164];
+    return wifiServerUrlLoad(url, sizeof(url));
 }
 
 bool wifiPortalIsActive() { return s_active; }
@@ -387,5 +438,29 @@ bool wifiPortalSetFromHex(const char* hexSsid, const char* hexPass) {
     }
     linkReconnectWifi();
     Serial.printf("WIFI_SET_OK ssid=%s\n", ssid);
+    return true;
+}
+
+void wifiPortalPrintServerUrl() {
+    char url[164] = {0};
+    const bool configured = wifiServerUrlLoad(url, sizeof(url));
+    Serial.printf("SERVER_URL configured=%d url=%s\n", configured ? 1 : 0, configured ? url : "");
+}
+
+bool wifiPortalSetServerFromHex(const char* hexUrl) {
+    char url[164] = {0};
+    if (!decodeHex(hexUrl ? hexUrl : "-", url, sizeof(url))) {
+        Serial.println("SERVER_SET_ERROR invalid_hex");
+        return false;
+    }
+    if (!wifiServerUrlSave(url)) {
+        Serial.println("SERVER_SET_ERROR invalid_url");
+        return false;
+    }
+    if (url[0]) {
+        Serial.printf("SERVER_SET_OK url=%s\n", url);
+    } else {
+        Serial.println("SERVER_SET_OK cleared");
+    }
     return true;
 }

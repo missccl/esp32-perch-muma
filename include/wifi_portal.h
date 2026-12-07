@@ -7,6 +7,10 @@ bool wifiConfigSave(const char* ssid, const char* pass);
 void wifiConfigClear();
 bool wifiConfigHasSsid();
 
+bool wifiServerUrlLoad(char* url, size_t cap);
+bool wifiServerUrlSave(const char* url);
+bool wifiServerUrlConfigured();
+
 bool wifiPortalIsActive();
 void wifiPortalStart();
 void wifiPortalStop(bool reconnectSta = true);
@@ -15,3 +19,5 @@ bool wifiPortalLoop();
 
 void wifiPortalPrintStatus();
 bool wifiPortalSetFromHex(const char* hexSsid, const char* hexPass);
+void wifiPortalPrintServerUrl();
+bool wifiPortalSetServerFromHex(const char* hexUrl);

@@ -1,0 +1,306 @@
+#include "cloud_client.h"
+
+#include <Arduino.h>
+#include <HTTPClient.h>
+#include <NetworkClient.h>
+#include <NetworkClientSecure.h>
+#include <WiFi.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "chinese_text.h"
+#include "wifi_portal.h"
+
+namespace {
+uint32_t crc32Update(uint32_t crc, const uint8_t* data, size_t length) {
+    crc = ~crc;
+    while (length--) {
+        crc ^= *data++;
+        for (uint8_t bit = 0; bit < 8; bit++) {
+            crc = (crc >> 1) ^ (0xEDB88320 & (-(int32_t)(crc & 1)));
+        }
+    }
+    return ~crc;
+}
+
+bool beginHttp(HTTPClient& http, NetworkClient& plainClient,
+               NetworkClientSecure& tlsClient, const String& url) {
+    http.setConnectTimeout(15000);
+    http.setTimeout(45000);
+    http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+    if (url.startsWith("https://")) {
+        tlsClient.setInsecure();
+        return http.begin(tlsClient, url);
+    }
+    return http.begin(plainClient, url);
+}
+
+void setErr(char* errBuf, size_t errCap, const char* msg) {
+    if (errBuf && errCap) snprintf(errBuf, errCap, "%s", msg);
+}
+
+bool downloadAndCacheSticker(const String& baseUrl, const String& stickerPath,
+                             const LinkResult& result, const CacheEntry& entry,
+                             const char* stickerCrcHex) {
+    if (!sdCardMounted() || !stickerPath.length() || !result.scientificName[0]) return false;
+
+    uint32_t expectedCrc = 0;
+    if (!stickerCrcHex || sscanf(stickerCrcHex, "%8lx", &expectedCrc) != 1) return false;
+
+    NetworkClient plainClient;
+    NetworkClientSecure tlsClient;
+    HTTPClient http;
+    const String url = baseUrl + stickerPath;
+    if (!beginHttp(http, plainClient, tlsClient, url)) return false;
+
+    const int code = http.GET();
+    if (code != 200) {
+        Serial.printf("cloud: sticker HTTP %d\n", code);
+        http.end();
+        return false;
+    }
+
+    const int contentLen = http.getSize();
+    if (contentLen > 0 && (size_t)contentLen != CACHE_STICKER_BYTES) {
+        Serial.printf("cloud: sticker unexpected size %d\n", contentLen);
+        http.end();
+        return false;
+    }
+
+    if (!cacheWriterBegin(CACHE_FILE_STICKER, result.scientificName,
+                          CACHE_STICKER_BYTES, expectedCrc)) {
+        http.end();
+        return false;
+    }
+
+    WiFiClient* stream = http.getStreamPtr();
+    uint8_t buf[2048];
+    size_t written = 0;
+    const uint32_t deadline = millis() + 25000;
+    while (written < CACHE_STICKER_BYTES && (int32_t)(millis() - deadline) < 0) {
+        const size_t avail = stream->available();
+        if (avail == 0) {
+            if (!http.connected()) break;
+            delay(5);
+            continue;
+        }
+        const size_t toRead = avail > sizeof(buf) ? sizeof(buf) : avail;
+        const size_t capped = (written + toRead > CACHE_STICKER_BYTES)
+            ? (CACHE_STICKER_BYTES - written) : toRead;
+        const int n = stream->readBytes(buf, capped);
+        if (n <= 0) break;
+        if (!cacheWriterWrite(buf, (size_t)n)) {
+            cacheWriterAbort();
+            http.end();
+            return false;
+        }
+        written += (size_t)n;
+    }
+    http.end();
+
+    if (written != CACHE_STICKER_BYTES || !cacheWriterFinish()) {
+        cacheWriterAbort();
+        return false;
+    }
+
+    char metaBuf[1024];
+    const int metaLen = snprintf(
+        metaBuf, sizeof(metaBuf),
+        "formatVersion=1\n"
+        "mapVersion=%s\n"
+        "speciesIndex=%ld\n"
+        "stickerCrc=%s\n"
+        "scientific=%s\n"
+        "matchScientific=%s\n"
+        "zh=%s\n"
+        "en=%s\n"
+        "authority=%s\n"
+        "length=暂无资料\n"
+        "mass=暂无资料\n"
+        "months=暂无资料\n"
+        "places=暂无资料\n"
+        "recordCutoff=暂无资料\n"
+        "recordBasis=云端 BirdNET v2.4\n"
+        "stickerCredit=花叔鸟类贴纸\n"
+        "dataCredit=BirdNET v2.4\n"
+        "sourceCredit=Perch Cloud\n",
+        result.mapVersion,
+        (long)result.speciesIndex,
+        stickerCrcHex,
+        entry.scientific,
+        result.scientificName,
+        entry.zh,
+        entry.en,
+        entry.authority[0] ? entry.authority : "暂无资料");
+    if (metaLen <= 0 || (size_t)metaLen >= sizeof(metaBuf)) return false;
+
+    const uint32_t metaCrc = crc32Update(0, (const uint8_t*)metaBuf, (size_t)metaLen);
+    if (!cacheWriterBegin(CACHE_FILE_META, result.scientificName, (uint32_t)metaLen, metaCrc)) {
+        return false;
+    }
+    if (!cacheWriterWrite((const uint8_t*)metaBuf, (size_t)metaLen) || !cacheWriterFinish()) {
+        cacheWriterAbort();
+        return false;
+    }
+    Serial.printf("cloud: cached sticker+meta for %s on TF\n", result.scientificName);
+    return true;
+}
+}  // namespace
+
+bool cloudRecognizePcm(const uint8_t* pcm, size_t pcmBytes,
+                       LinkResult& outResult, CacheEntry& outEntry,
+                       char* errBuf, size_t errCap) {
+    outResult = LinkResult{};
+    memset(&outEntry, 0, sizeof(outEntry));
+    outEntry.speciesIndex = -1;
+
+    if (!pcm || pcmBytes == 0) {
+        setErr(errBuf, errCap, "录音数据为空");
+        return false;
+    }
+    if (WiFi.status() != WL_CONNECTED) {
+        Serial.printf("cloud: WiFi not connected (status=%d)\n", (int)WiFi.status());
+        setErr(errBuf, errCap, "Wi-Fi 未连接");
+        return false;
+    }
+
+    char baseUrlBuf[164] = {0};
+    if (!wifiServerUrlLoad(baseUrlBuf, sizeof(baseUrlBuf))) {
+        setErr(errBuf, errCap, "未配置云端服务器");
+        return false;
+    }
+
+    const String baseUrl(baseUrlBuf);
+    const String url = baseUrl + "/api/recognize";
+    Serial.printf("cloud: POST %s (%u bytes)\n", url.c_str(), (unsigned)pcmBytes);
+
+    NetworkClient plainClient;
+    NetworkClientSecure tlsClient;
+    HTTPClient http;
+    if (!beginHttp(http, plainClient, tlsClient, url)) {
+        setErr(errBuf, errCap, "云端连接初始化失败");
+        return false;
+    }
+    http.addHeader("Content-Type", "application/octet-stream");
+    const int code = http.POST((uint8_t*)pcm, pcmBytes);
+    if (code != 200) {
+        Serial.printf("cloud: recognize HTTP error %d (%s)\n",
+                      code, http.errorToString(code).c_str());
+        http.end();
+        setErr(errBuf, errCap, code <= 0 ? "云端网络超时" : "云端识别返回错误");
+        return false;
+    }
+
+    const String body = http.getString();
+    http.end();
+    Serial.printf("cloud: response len=%u\n", (unsigned)body.length());
+
+    bool okFlag = false;
+    bool hasSticker = false;
+    String stickerPath;
+    char stickerCrc[16] = {0};
+
+    int start = 0;
+    while (start < (int)body.length()) {
+        int end = body.indexOf('\n', start);
+        if (end < 0) end = body.length();
+        String line = body.substring(start, end);
+        line.trim();
+        start = end + 1;
+        const int eq = line.indexOf('=');
+        if (eq <= 0) continue;
+        const String key = line.substring(0, eq);
+        const String val = line.substring(eq + 1);
+        if (key == "ok") okFlag = (val == "1");
+        else if (key == "scientific") {
+            snprintf(outResult.scientificName, sizeof(outResult.scientificName), "%s", val.c_str());
+            snprintf(outEntry.scientific, sizeof(outEntry.scientific), "%s", val.c_str());
+            snprintf(outEntry.matchScientific, sizeof(outEntry.matchScientific), "%s", val.c_str());
+        } else if (key == "en") {
+            snprintf(outResult.englishName, sizeof(outResult.englishName), "%s", val.c_str());
+            snprintf(outEntry.en, sizeof(outEntry.en), "%s", val.c_str());
+        } else if (key == "zh") {
+            snprintf(outEntry.zh, sizeof(outEntry.zh), "%s", val.c_str());
+        } else if (key == "authority") {
+            snprintf(outEntry.authority, sizeof(outEntry.authority), "%s", val.c_str());
+        } else if (key == "confidence") {
+            outResult.confidence = strtof(val.c_str(), nullptr);
+        } else if (key == "speciesIndex") {
+            outResult.speciesIndex = (int32_t)strtol(val.c_str(), nullptr, 10);
+            outEntry.speciesIndex = outResult.speciesIndex;
+        } else if (key == "mapVersion") {
+            snprintf(outResult.mapVersion, sizeof(outResult.mapVersion), "%s", val.c_str());
+            snprintf(outEntry.mapVersion, sizeof(outEntry.mapVersion), "%s", val.c_str());
+        } else if (key == "hasSticker") {
+            hasSticker = (val == "1");
+        } else if (key == "stickerPath") {
+            stickerPath = val;
+        } else if (key == "stickerCrc") {
+            snprintf(stickerCrc, sizeof(stickerCrc), "%s", val.c_str());
+            snprintf(outEntry.stickerCrc, sizeof(outEntry.stickerCrc), "%s", val.c_str());
+        }
+    }
+
+    if (!okFlag || !outResult.scientificName[0]) {
+        Serial.printf("cloud: invalid response body: %s\n", body.c_str());
+        setErr(errBuf, errCap, "云端返回格式异常");
+        return false;
+    }
+    if (!outEntry.zh[0]) {
+        snprintf(outEntry.zh, sizeof(outEntry.zh), "%s",
+                 outEntry.en[0] ? outEntry.en : outResult.scientificName);
+    }
+
+    outResult.cacheStatus = 1;
+    if (sdCardMounted()) {
+        CacheEntry existing;
+        if (cacheLookup(outResult.scientificName, outResult.mapVersion, existing) == CACHE_HIT) {
+            outEntry = existing;
+            outResult.cacheStatus = 0;
+        } else if (hasSticker && stickerPath.length()) {
+            if (downloadAndCacheSticker(baseUrl, stickerPath, outResult, outEntry, stickerCrc)) {
+                outEntry.hasSticker = true;
+                outResult.cacheStatus = 0;
+            }
+        }
+    }
+
+    Serial.printf("cloud: recognized %s (%s) conf=%.3f species=%ld\n",
+                  outResult.scientificName, outEntry.zh, outResult.confidence,
+                  (long)outResult.speciesIndex);
+    return true;
+}
+
+bool cloudTestHealth() {
+    Serial.println("CLOUD_TEST_BEGIN");
+    if (WiFi.status() != WL_CONNECTED) {
+        Serial.printf("CLOUD_TEST_ERROR wifi_not_connected status=%d\n", (int)WiFi.status());
+        return false;
+    }
+    char baseUrlBuf[164] = {0};
+    if (!wifiServerUrlLoad(baseUrlBuf, sizeof(baseUrlBuf))) {
+        Serial.println("CLOUD_TEST_ERROR server_not_configured");
+        return false;
+    }
+    const String url = String(baseUrlBuf) + "/health";
+    Serial.printf("cloud: GET %s\n", url.c_str());
+
+    NetworkClient plainClient;
+    NetworkClientSecure tlsClient;
+    HTTPClient http;
+    if (!beginHttp(http, plainClient, tlsClient, url)) {
+        Serial.println("CLOUD_TEST_ERROR http_begin_failed");
+        return false;
+    }
+    const int code = http.GET();
+    if (code != 200) {
+        Serial.printf("CLOUD_TEST_ERROR http=%d msg=%s\n", code, http.errorToString(code).c_str());
+        http.end();
+        return false;
+    }
+    const String body = http.getString();
+    http.end();
+    Serial.printf("CLOUD_TEST_OK code=200 body=%s\n", body.c_str());
+    return true;
+}
