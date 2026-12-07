@@ -111,7 +111,7 @@ export class SerialMonitor {
 		}
 	}
 
-	async send(command: string, onLine?: MonitorLineHandler): Promise<void> {
+	async send(command: string, onLine?: MonitorLineHandler, logLabel?: string): Promise<void> {
 		if (!this.port || !this.port.writable) {
 			throw new Error('串口尚未连接。');
 		}
@@ -120,7 +120,7 @@ export class SerialMonitor {
 		const writer = this.port.writable.getWriter();
 		try {
 			await writer.write(new TextEncoder().encode(`${trimmed}\n`));
-			onLine?.(`[${timestamp()}] >>> ${trimmed}`);
+			onLine?.(`[${timestamp()}] >>> ${logLabel ?? trimmed}`);
 		} finally {
 			writer.releaseLock();
 		}

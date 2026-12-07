@@ -75,6 +75,12 @@
 	let monitorCopied = false;
 	let formatConfirm = false;
 
+	// Wi-Fi NVS provisioning over USB Serial
+	let wifiSsid = '';
+	let wifiPass = '';
+	let wifiNote = '';
+	let wifiError = '';
+
 	$: mismatch = detected !== null && board !== null && detected.id !== board.id;
 	$: canInstall =
 		stage === 'ready' && detected !== null && board !== null && detected.id === board.id;
@@ -301,10 +307,32 @@
 			monitorNote = 'TF 卡格式化并重新挂载成功！';
 		} else if (line.includes('SD_FORMAT_ERROR')) {
 			monitorNote = 'TF 卡格式化失败，请查看下方日志或下载日志分析。';
+		} else if (line.includes('MIC_TEST_DONE ok=1')) {
+			monitorNote = 'ES8311 板载麦克风录音测试成功，可在下方查看峰值 (peak) 与电平 (rms)。';
+		} else if (line.includes('MIC_TEST_ERROR')) {
+			monitorNote = '板载麦克风测试失败，请查看下方日志。';
+		} else if (line.includes('WIFI_SET_OK')) {
+			wifiNote = 'Wi-Fi 已保存到开发板 NVS，正在连接路由器…';
+		} else if (line.includes('WIFI_SET_ERROR')) {
+			wifiError = 'Wi-Fi 保存失败，请检查名称或密码长度。';
+		} else if (line.includes('WIFI_CLEAR_OK')) {
+			wifiNote = '已清除 NVS 中的 Wi-Fi 配置，开发板屏幕已显示配网二维码。';
+		} else if (line.includes('WIFI_PORTAL_STARTED')) {
+			wifiNote = '开发板屏幕已显示配网二维码，请用手机扫码或连接屏幕提示的热点。';
+		} else if (line.includes('link: ip=')) {
+			const ip = line.split('link: ip=')[1]?.trim();
+			if (ip) wifiNote = `开发板已连上 Wi-Fi，IP：${ip}（局域网地址 perch.local:8765）`;
 		}
 		queueMicrotask(() => {
 			if (monitorEl) monitorEl.scrollTop = monitorEl.scrollHeight;
 		});
+	}
+
+	function encodeHex(value: string): string {
+		if (!value) return '-';
+		return Array.from(new TextEncoder().encode(value))
+			.map((b) => b.toString(16).padStart(2, '0'))
+			.join('');
 	}
 
 	function handleMonitorState(connected: boolean, note?: string) {
@@ -343,6 +371,67 @@
 		return connectMonitor(false);
 	}
 
+	async function saveWifiToBoard() {
+		wifiError = '';
+		wifiNote = '';
+		const ssid = wifiSsid.trim();
+		if (!ssid) {
+			wifiError = '请先输入 2.4 GHz Wi-Fi 名称（SSID）。';
+			return;
+		}
+		const ssidBytes = new TextEncoder().encode(ssid);
+		const passBytes = new TextEncoder().encode(wifiPass);
+		if (ssidBytes.length > 32) {
+			wifiError = 'Wi-Fi 名称超过 32 字节限制。';
+			return;
+		}
+		if (passBytes.length > 64) {
+			wifiError = 'Wi-Fi 密码超过 64 字节限制。';
+			return;
+		}
+		if (!(await ensureMonitorOpen())) return;
+		wifiNote = '正在将 Wi-Fi 写入开发板 NVS…';
+		try {
+			const cmd = `PERCH_WIFI_SET ${encodeHex(ssid)} ${encodeHex(wifiPass)}`;
+			await monitor.send(cmd, appendMonitorLine, `PERCH_WIFI_SET ssid=${ssid} (密码已隐藏)`);
+		} catch (e) {
+			wifiError = e instanceof Error ? e.message : '发送 Wi-Fi 配置失败。';
+		}
+	}
+
+	async function queryWifiStatus() {
+		wifiError = '';
+		if (!(await ensureMonitorOpen())) return;
+		wifiNote = '正在查询开发板 Wi-Fi 状态（结果见下方串口日志）…';
+		try {
+			await monitor.send('PERCH_WIFI_GET', appendMonitorLine);
+		} catch (e) {
+			wifiError = e instanceof Error ? e.message : '查询 Wi-Fi 状态失败。';
+		}
+	}
+
+	async function showWifiQrPortal() {
+		wifiError = '';
+		if (!(await ensureMonitorOpen())) return;
+		wifiNote = '正在切换到屏幕配网二维码模式…';
+		try {
+			await monitor.send('PERCH_WIFI_PORTAL', appendMonitorLine);
+		} catch (e) {
+			wifiError = e instanceof Error ? e.message : '启动配网二维码失败。';
+		}
+	}
+
+	async function clearBoardWifi() {
+		wifiError = '';
+		if (!(await ensureMonitorOpen())) return;
+		wifiNote = '正在清除开发板已保存的 Wi-Fi…';
+		try {
+			await monitor.send('PERCH_WIFI_CLEAR', appendMonitorLine);
+		} catch (e) {
+			wifiError = e instanceof Error ? e.message : '清除 Wi-Fi 配置失败。';
+		}
+	}
+
 	async function runCardDiagnose() {
 		monitorError = '';
 		formatConfirm = false;
@@ -365,6 +454,18 @@
 			await monitor.send('PERCH_SD_FORMAT', appendMonitorLine);
 		} catch (e) {
 			monitorError = e instanceof Error ? e.message : '发送格式化命令失败。';
+		}
+	}
+
+	async function runMicTest() {
+		monitorError = '';
+		formatConfirm = false;
+		if (!(await ensureMonitorOpen())) return;
+		monitorNote = '正在通过板载 ES8311 麦克风录音 1 秒（48 kHz）…';
+		try {
+			await monitor.send('PERCH_MIC_TEST', appendMonitorLine);
+		} catch (e) {
+			monitorError = e instanceof Error ? e.message : '发送麦克风测试命令失败。';
 		}
 	}
 
@@ -637,11 +738,64 @@
 			{#if cardNote}<p class="note">{cardNote}</p>{/if}
 		</section>
 
-		<section class="step" id="monitor">
-			<h2><span class="num">05</span> 串口监视器与 TF 卡诊断 / 格式化</h2>
+		<section class="step" id="wifi">
+			<h2><span class="num">05</span> Wi-Fi 配网（保存到 NVS）</h2>
 			<p>
-				先烧录上方最新固件并正常开机（不要按住 BOOT）。打开串口监视器即可查看实时调试日志、一键诊断 TF 卡（SPI 与 1-bit SDMMC 探测），
-				或在开发板上直接将 TF 卡格式化为 FAT32 / exFAT，并下载完整日志用于排障。
+				开发板将 Wi-Fi 凭据保存在板载 NVS 中，无需重新编译固件。除了在此通过 USB 写入外，
+				当设备尚未配置 Wi-Fi 时，开机也会自动在 240 × 240 屏幕上显示配网二维码（手机扫码连接
+				<span class="mono">Perch-XXXX</span> 热点并访问 <span class="mono">http://192.168.4.1</span>；
+				若在花园离线使用，短按 BOOT 或触摸屏即可跳过）。
+			</p>
+			<div class="field-grid">
+				<label>
+					<span>Wi-Fi 名称（仅支持 2.4 GHz）</span>
+					<input
+						type="text"
+						bind:value={wifiSsid}
+						maxlength="32"
+						autocomplete="off"
+						placeholder="输入 Wi-Fi SSID"
+					/>
+				</label>
+				<label>
+					<span>Wi-Fi 密码（开放网络可留空）</span>
+					<input
+						type="password"
+						bind:value={wifiPass}
+						maxlength="64"
+						autocomplete="off"
+						placeholder="输入密码"
+					/>
+				</label>
+			</div>
+			<div class="actions">
+				<button class="primary" on:click={saveWifiToBoard} disabled={monitorBusy || cardBusy}>
+					保存 Wi-Fi 到开发板
+				</button>
+				<button on:click={queryWifiStatus} disabled={monitorBusy || cardBusy}>
+					查询当前 Wi-Fi
+				</button>
+				<button on:click={showWifiQrPortal} disabled={monitorBusy || cardBusy}>
+					屏幕显示配网二维码
+				</button>
+				<button class="danger" on:click={clearBoardWifi} disabled={monitorBusy || cardBusy}>
+					清除已保存 Wi-Fi
+				</button>
+			</div>
+			{#if wifiError}
+				<div class="notice warn">
+					<strong>Wi-Fi 配置错误</strong>
+					<p class="mono errline">{wifiError}</p>
+				</div>
+			{/if}
+			{#if wifiNote}<p class="note">{wifiNote}</p>{/if}
+		</section>
+
+		<section class="step" id="monitor">
+			<h2><span class="num">06</span> 串口监视器、TF 卡与板载麦克风诊断</h2>
+			<p>
+				先烧录上方最新固件并正常开机（不要按住 BOOT）。打开串口监视器即可查看实时调试日志、一键诊断 TF 卡（SPI 与 1-bit SDMMC 探测）、
+				格式化 TF 卡、测试 SpotPear ES8311 板载麦克风，并下载完整日志用于排障。
 			</p>
 			<div class="actions">
 				{#if monitorOpen}
@@ -656,6 +810,9 @@
 				{/if}
 				<button on:click={runCardDiagnose} disabled={monitorBusy || cardBusy}>
 					诊断 TF 卡
+				</button>
+				<button on:click={runMicTest} disabled={monitorBusy || cardBusy}>
+					测试板载麦克风 (ES8311)
 				</button>
 				<button
 					class="danger"
@@ -708,7 +865,7 @@
 	{/if}
 
 	<section class="step" id="manual">
-		<h2><span class="num">06</span> 不使用 Web Serial 手动烧录</h2>
+		<h2><span class="num">07</span> 不使用 Web Serial 手动烧录</h2>
 		<p>
 			适用于 Safari、移动端浏览器，或 USB 选择框没有设备的情况。
 			使用 <a href="https://docs.espressif.com/projects/esptool/en/latest/esp32/">esptool</a>
@@ -738,7 +895,7 @@
 	</section>
 
 	<section class="step">
-		<h2><span class="num">07</span> 操作说明</h2>
+		<h2><span class="num">08</span> 操作说明</h2>
 		<p>这块 1.54 寸板只有两颗可以点击的键。侧面 BOOT 是第一颗，触摸屏任意位置是第二颗。另一侧按键只负责开关电源，固件读不到它。</p>
 		<p class="note">原来的三块触摸区（上一只、模式、下一只）收成这两颗键。录音流程两颗键都能用，结果页才把它们分开。</p>
 
@@ -1089,6 +1246,38 @@
 		border: 0;
 		background: none;
 		font-size: inherit;
+	}
+
+	.field-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+		gap: 0.8rem 1rem;
+		max-width: 40rem;
+		margin-bottom: 0.9rem;
+	}
+
+	.field-grid label {
+		display: flex;
+		flex-direction: column;
+		gap: 0.3rem;
+		font-size: 0.74rem;
+		color: var(--ink-dim);
+	}
+
+	.field-grid input {
+		width: 100%;
+		padding: 0.45rem 0.65rem;
+		border: 1px solid var(--rule);
+		border-radius: var(--radius);
+		background: var(--paper-raised);
+		color: var(--ink);
+		font-size: 0.82rem;
+	}
+
+	.field-grid input:focus {
+		outline: 2px solid var(--signal);
+		outline-offset: 1px;
+		border-color: var(--signal);
 	}
 
 	.monitor-log {

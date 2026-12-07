@@ -10,6 +10,7 @@
 #include "bird_cache.h"
 #include "board_config.h"
 #include "chinese_text.h"
+#include "wifi_portal.h"
 
 extern SdFs s_sdfat;
 
@@ -82,11 +83,15 @@ void sdToolsPrintInfo() {
     Serial.printf("info: sd_pins sck=%d mosi=%d miso=%d cs=%d mounted=%d\n",
                   (int)board::SD_SCK, (int)board::SD_MOSI, (int)board::SD_MISO,
                   (int)board::SD_CS, sdCardMounted() ? 1 : 0);
-    const bool hasSsid = strlen(PERCH_WIFI_SSID) > 0;
-    Serial.printf("info: wifi configured=%d status=%d ip=%s\n",
+    char ssid[36] = {0};
+    char pass[68] = {0};
+    const bool hasSsid = wifiConfigLoad(ssid, sizeof(ssid), pass, sizeof(pass));
+    Serial.printf("info: wifi configured=%d ssid=%s status=%d ip=%s portal=%d\n",
                   hasSsid ? 1 : 0,
+                  hasSsid ? ssid : "",
                   (int)WiFi.status(),
-                  WiFi.isConnected() ? WiFi.localIP().toString().c_str() : "0.0.0.0");
+                  WiFi.isConnected() ? WiFi.localIP().toString().c_str() : "0.0.0.0",
+                  wifiPortalIsActive() ? 1 : 0);
     const char* lastLog = sdCardLastLog();
     if (lastLog && lastLog[0]) {
         Serial.println("info: last_sd_log_begin");

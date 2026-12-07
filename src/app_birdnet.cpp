@@ -12,9 +12,11 @@
 #include "chorus.h"
 #include "display.h"
 #include "galaxy.h"
+#include "mic_input.h"
 #include "radar_ui.h"
 #include "result_ui.h"
 #include "ui.h"
+#include "wifi_portal.h"
 
 namespace {
 AppBirdnetState s_state = RADAR_IDLE;
@@ -26,8 +28,6 @@ float s_bestConfidence = 0.0f;
 uint8_t s_window = 0;
 const char* s_errorDetail = nullptr;
 bool s_resultHasSynthesis = false;
-
-void finishManualRecording();
 
 RadarPhase radarPhase(AppBirdnetState state) {
     switch (state) {
@@ -107,22 +107,38 @@ void acceptResult(const LinkResult& result) {
     drawResult(result);
 }
 
-void beginManualRecording() {
-    s_recordStarted = millis();
-    setState(RECORDING);
-    linkLog("app: manual record begin");
-}
-
-void finishManualRecording() {
-    if (millis() - s_recordStarted < 3000) {
-        linkLog("app: manual record cancel");
-        s_errorDetail = "录音至少3秒";
+void captureAndUpload() {
+    uint8_t* window = micWindowBuffer();
+    if (!window) {
+        s_errorDetail = "录音缓存分配失败";
         setState(SAFE_SILENCE);
         return;
     }
+
+    s_recordStarted = millis();
+    setState(RECORDING);
+    linkLog("app: onboard ES8311 record begin");
+    const size_t bytes = micRecordWindow(
+        MIC_SAMPLE_RATE, MIC_WINDOW_MS, window, MIC_WINDOW_BYTES, serviceRadar);
+    if (bytes != MIC_WINDOW_BYTES) {
+        linkLog("app: onboard ES8311 record failed");
+        s_errorDetail = "麦克风录音失败";
+        setState(SAFE_SILENCE);
+        return;
+    }
+
     s_inferStarted = millis();
     setState(UPLOADING);
-    linkLog("app: manual record end");
+    linkLog("app: onboard ES8311 record end");
+    if (!linkSendPcm(window, bytes, serviceRadar)) {
+        s_errorDetail = "未连接识别主机";
+        setState(SAFE_SILENCE);
+        audioEnterSafeSilence();
+        return;
+    }
+
+    s_inferStarted = millis();
+    setState(INFERRING);
 }
 
 void startAttempt() {
@@ -131,7 +147,7 @@ void startAttempt() {
     s_window = 1;
     s_bestConfidence = 0.0f;
     s_errorDetail = nullptr;
-    beginManualRecording();
+    captureAndUpload();
 }
 }
 
@@ -143,7 +159,12 @@ void appBirdnetSetup() {
     linkInit();
     pinMode(board::PIN_BOOT, INPUT_PULLUP);
     Serial.printf("app: boot GPIO%d initial level=%d\n", board::PIN_BOOT, digitalRead(board::PIN_BOOT));
-    setState(RADAR_IDLE);
+    if (!wifiConfigHasSsid()) {
+        s_state = RADAR_IDLE;
+        wifiPortalStart();
+    } else {
+        setState(RADAR_IDLE);
+    }
 }
 
 void appBirdnetButton() {
@@ -159,14 +180,23 @@ void appBirdnetButton() {
         setState(RADAR_IDLE);
         return;
     }
-    if (s_state == RECORDING) {
-        finishManualRecording();
-        return;
-    }
     startAttempt();
 }
 
 void appBirdnetLoop() {
+    if (wifiPortalIsActive()) {
+        buttonsUpdate();
+        const bool saved = wifiPortalLoop();
+        const bool skipped = btnWasPressed(BTN_BOOT) || btnWasPressed(BTN_TOUCH);
+        if (saved || skipped) {
+            if (skipped) wifiPortalStop(true);
+            radarUiReset();
+            setState(RADAR_IDLE);
+        }
+        delay(2);
+        return;
+    }
+
     chorusTick();
     linkService();
     buttonsUpdate();
@@ -186,13 +216,6 @@ void appBirdnetLoop() {
         }
     }
 
-    if (s_state == RECORDING && millis() - s_recordStarted >= 30000) {
-        finishManualRecording();
-    }
-    if (s_state == UPLOADING && millis() - s_inferStarted >= 250) {
-        s_inferStarted = millis();
-        setState(INFERRING);
-    }
     if (s_state == INFERRING) {
         LinkResult result;
         if (linkTakeResult(result)) {

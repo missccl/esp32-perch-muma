@@ -10,3 +10,4 @@ constexpr size_t MIC_WINDOW_BYTES = 288000;
 uint8_t* micWindowBuffer();
 size_t micRecordWindow(uint32_t sampleRate, uint32_t ms, uint8_t* out, size_t capacity,
                        void (*onProgress)() = nullptr);
+bool micRunSelfTest();

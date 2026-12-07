@@ -9,6 +9,7 @@ void audioInit();
 void audioSetRunning(bool on);
 void audioEnterSafeSilence();
 bool audioRestorePlayback();
+bool audioConfigureCodecForMic(uint32_t sampleRate);
 void audioSetVolume(float v);
 float audioGetVolume();
 
