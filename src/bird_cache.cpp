@@ -32,7 +32,7 @@ struct SdGuard {
 };
 
 void copyText(char* destination, size_t capacity, const char* value) {
-    if (!value || !*value) value = "暂无资料";
+    if (!value || !*value) value = "暫無資料";
     snprintf(destination, capacity, "%s", value);
 }
 
@@ -279,9 +279,12 @@ CacheStatus cacheLookup(const char* scientificName, const char* mapVersion, Cach
     const char* matchName = entry.matchScientific[0] ? entry.matchScientific : entry.scientific;
     if (!scientificMatches(entry.scientific, scientificName) &&
         !scientificMatches(matchName, scientificName)) return CACHE_CORRUPT;
-    if (!entry.zh[0] || !strcmp(entry.zh, "暂无资料") ||
-        !entry.scientific[0] || !strcmp(entry.scientific, "暂无资料") ||
-        !entry.authority[0] || !strcmp(entry.authority, "暂无资料") ||
+    auto isMissing = [](const char* s) {
+        return !s || !s[0] || !strcmp(s, "暫無資料") || !strcmp(s, "暂无资料");
+    };
+    if (isMissing(entry.zh) ||
+        isMissing(entry.scientific) ||
+        isMissing(entry.authority) ||
         entry.speciesIndex < -1) return CACHE_CORRUPT;
     if (!validatePair(safeName, entry)) return CACHE_CORRUPT;
     entry.hasSticker = true;

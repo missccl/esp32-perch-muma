@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import inspect
 import io
 import json
 import os
@@ -13,6 +14,11 @@ import threading
 import urllib.request
 import wave
 import zlib
+
+try:
+    import spaces  # Pre-installed on Hugging Face Gradio Spaces (ZeroGPU / CPU)
+except ImportError:
+    spaces = None
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
@@ -30,7 +36,7 @@ SPECIES_URL = f"{DATA_ROOT}/data/species.json"
 
 PCM_BYTES = 48000 * 3 * 2
 RGB565_BYTES = 224 * 224 * 2
-MISSING = "暂无资料"
+MISSING = "暫無資料"
 
 NON_BIRD_LABELS = {
     "human vocal", "human non-vocal", "human humming",
@@ -267,7 +273,9 @@ def recognize_pcm(pcm: bytes) -> dict:
 
     species_row, sticker_row = resolve_species_info(selected["scientific"])
     names = (species_row or {}).get("names", {})
-    zh = clean_line(names.get("zh-Hans") or selected["english"])
+    raw_zh = names.get("zh-Hant") or names.get("zh-Hans") or selected["english"]
+    raw_zh = re.sub(r"〔[^〕]*〕", "", str(raw_zh).replace("(共鳥)", "䳍"))
+    zh = clean_line(raw_zh)
     en = clean_line(names.get("en") or selected["english"])
     authority = clean_line((species_row or {}).get("authority") or MISSING)
     sticker_path, sticker_crc = ensure_sticker_rgb565(selected["scientific"], sticker_row)
@@ -297,24 +305,24 @@ def _check_token(token: str | None) -> None:
 @app.get("/", response_class=HTMLResponse)
 def index():
     return """<!doctype html>
-<html lang="zh-CN">
-<head><meta charset="utf-8"><title>Perch BirdNET Cloud</title>
+<html lang="zh-Hant-HK">
+<head><meta charset="utf-8"><title>Perch BirdNET 雲端識別服務</title>
 <style>body{font-family:system-ui,sans-serif;max-width:560px;margin:40px auto;padding:0 16px;color:#111}
 code{background:#f2f4f7;padding:2px 6px;border-radius:4px}pre{background:#f7f8fa;padding:12px;overflow:auto}</style>
 </head>
 <body>
-<h1>Perch BirdNET Cloud</h1>
-<p>BirdNET v2.4 HTTPS recognition endpoint for SpotPear ESP32-S3-AI-1.54-MUMA.</p>
-<p>Health check: <a href="/health"><code>GET /health</code></a> · Recognize: <code>POST /api/recognize</code></p>
-<h3>Quick Browser Test (48 kHz WAV)</h3>
-<input id="f" type="file" accept=".wav,audio/wav"><button onclick="run()">Recognize</button>
-<pre id="out">Select a 48 kHz WAV clip to test...</pre>
+<h1>Perch BirdNET 雲端識別服務</h1>
+<p>供 SpotPear ESP32-S3-AI-1.54-MUMA 使用的 BirdNET v2.4 HTTPS 鳥聲識別端點（預設回傳繁體中文鳥名）。</p>
+<p>狀態檢查：<a href="/health"><code>GET /health</code></a> · 鳥聲識別：<code>POST /api/recognize</code></p>
+<h3>瀏覽器快速測試（48 kHz WAV）</h3>
+<input id="f" type="file" accept=".wav,audio/wav"><button onclick="run()">開始識別</button>
+<pre id="out">請選擇一個 48 kHz WAV 音訊檔作測試…</pre>
 <script>
 async function run(){
   const file=document.getElementById('f').files[0];
   if(!file) return;
   const out=document.getElementById('out');
-  out.textContent='Running BirdNET v2.4...';
+  out.textContent='正在執行 BirdNET v2.4 識別…';
   const r=await fetch('/api/recognize?format=json',{method:'POST',body:await file.arrayBuffer()});
   out.textContent=await r.text();
 }
@@ -380,9 +388,44 @@ def _warmup_model() -> None:
         print(f"Perch BirdNET warmup error: {exc}", flush=True)
 
 
+def _register_zerogpu_if_needed() -> None:
+    if os.environ.get("SPACES_ZERO_GPU", "").lower() not in ("1", "true"):
+        return
+    if spaces is None:
+        return
+    import gradio as gr
+
+    @spaces.GPU(duration=5)
+    def _zerogpu_ping() -> str:
+        return "ok"
+
+    with gr.Blocks(title="Perch BirdNET Cloud") as demo:
+        btn = gr.Button("Ping")
+        out = gr.Textbox()
+        btn.click(_zerogpu_ping, outputs=out)
+
+    # ZeroGPU's startup check hooks Blocks.launch() to verify at least one
+    # @spaces.GPU handler is wired to Gradio; otherwise startup fails with
+    # "No @spaces.GPU function detected during startup". Launch once on
+    # loopback :7861 purely for registration, while uvicorn serves the real
+    # FastAPI endpoints on 0.0.0.0:7860 using BirdNET LiteRT on CPU (0 GPU quota).
+    launch_kwargs = dict(
+        prevent_thread_lock=True,
+        server_name="127.0.0.1",
+        server_port=7861,
+        quiet=True,
+        show_error=False,
+    )
+    if "ssr_mode" in inspect.signature(demo.launch).parameters:
+        launch_kwargs["ssr_mode"] = False
+    demo.launch(**launch_kwargs)
+    print("Perch BirdNET ZeroGPU startup registration complete", flush=True)
+
+
 if __name__ == "__main__":
     import uvicorn
 
+    _register_zerogpu_if_needed()
     # Pre-warm the 51.7 MB BirdNET model in the background so port 7860 starts
     # answering Hugging Face Spaces health checks immediately.
     threading.Thread(target=_warmup_model, daemon=True).start()

@@ -55,7 +55,7 @@ require("serviceRadar();" in body(source, "void appBirdnetLoop"),
         "main loop must share the same throttled radar service")
 require("120000" in source, "inference and resource transfer need an independent timeout")
 for token in ("s_window", "s_recordStarted", "startAttempt", "captureAndUpload", "linkAbort",
-              "宿主断开或识别超时", "资料获取失败", "TF 读写失败", "暂无该鸟合成音"):
+              "宿主斷開或識別逾時", "資料獲取失敗", "TF 讀寫失敗", "暫無該鳥合成音"):
     require(token in source, f"onboard/resilience path lacks {token}")
 require("RadarState state{radarPhase(s_state), s_window" in source,
         "radar must expose the current window counter")

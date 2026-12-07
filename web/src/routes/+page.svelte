@@ -94,7 +94,7 @@
 			// A cached manifest or image here means flashing stale firmware, so
 			// bypass the HTTP cache.
 			const res = await fetch(`${base}/firmware/firmware.json`, { cache: 'no-store' });
-			if (!res.ok) throw new Error(`固件清单 HTTP 错误：${res.status}`);
+			if (!res.ok) throw new Error(`韌體清單 HTTP 錯誤：${res.status}`);
 			const data = (await res.json()) as FirmwareMeta;
 			const candidate = data.boards?.[0];
 			if (
@@ -103,12 +103,12 @@
 				candidate.chipFamily !== 'ESP32-S3' ||
 				candidate.chip !== 'esp32s3'
 			) {
-				throw new Error('固件清单不是唯一的 SpotPear ESP32-S3 镜像。');
+				throw new Error('韌體清單不是唯一的 SpotPear ESP32-S3 映像檔。');
 			}
 			meta = data;
 			board = candidate;
 		} catch {
-			error = '固件清单加载失败，请刷新页面后重试。';
+			error = '韌體清單載入失敗，請重新整理頁面後重試。';
 		}
 	});
 
@@ -144,14 +144,14 @@
 		// below applies to it: there is no bridge, no DTR/RTS circuit and no cable
 		// that will fix it. It just was not in download mode.
 		if (noBootloader && portIds?.vid === ESPRESSIF_VID) {
-			return '开发板未进入下载模式。请按住 BOOT 并重新插拔 USB 或重新上电，松开 BOOT 后再次连接，选择“USB JTAG/serial debug unit”。';
+			return '開發板未進入下載模式。請按住 BOOT 並重新插拔 USB 或重新通電，鬆開 BOOT 後再次連接，選擇「USB JTAG/serial debug unit」。';
 		}
 
 		// Board never entered the ROM loader — auto-reset did not take. The screen
 		// blanking and coming back several times during this is the reset sequence
 		// working as intended, so say so: it reads like a fault and is not one.
 		if (noBootloader) {
-			return '开发板复位后运行了现有固件，而没有进入烧录引导程序。请使用数据线并关闭其他串口工具，按住 BOOT 重新插拔 USB 或上电，松开后重试。下方 esptool 日志可区分启动模式错误与同步无响应。';
+			return '開發板重設後執行了現有韌體，而沒有進入燒錄引導程式。請使用數據線並關閉其他串列埠工具，按住 BOOT 重新插拔 USB 或通電，鬆開後重試。下方 esptool 日誌可區分啟動模式錯誤與同步無回應。';
 		}
 
 		const denied = /Failed to open|Access denied|NetworkError|already open|in use/i.test(message);
@@ -159,12 +159,12 @@
 
 		const ua = navigator.userAgent;
 		if (/Linux|X11/.test(ua) && !/Android/.test(ua)) {
-			return 'Linux 的串口设备通常属于 dialout 用户组。请运行 sudo usermod -aG dialout $USER，然后注销并重新登录，再重启浏览器。同时请关闭占用串口的其他工具。';
+			return 'Linux 的串列埠裝置通常屬於 dialout 群組。請執行 sudo usermod -aG dialout $USER，然後登出並重新登入，再重啟瀏覽器。同時請關閉佔用串列埠的其他工具。';
 		}
 		if (/Mac OS X/.test(ua)) {
-			return '请关闭占用串口的串口监视器或 IDE，然后重试。';
+			return '請關閉佔用串列埠的串列監視器或 IDE，然後重試。';
 		}
-		return '请关闭占用串口的其他程序，然后重试。';
+		return '請關閉佔用串列埠的其他程式，然後重試。';
 	}
 
 	function addLog(line: string) {
@@ -185,7 +185,7 @@
 			try {
 				await installer.requestPort(showAll);
 			} catch (e) {
-				return fail(e, '未选择设备。');
+				return fail(e, '未選擇裝置。');
 			}
 		}
 
@@ -195,7 +195,7 @@
 			// Do not even try: the reset would drop this USB device and the browser
 			// would lose the handle, which looks exactly like a board rebooting
 			// forever. Say what to do instead.
-			error = '此端口对应正在运行的开发板固件，不是烧录引导程序。';
+			error = '此連接埠對應正在執行的開發板韌體，不是燒錄引導程式。';
 			errorHint = '';
 			stage = 'error';
 			return;
@@ -206,13 +206,13 @@
 			device = await installer.connect(addLog);
 			detected = meta ? boardForChip(device.chip, meta.boards) : null;
 			if (!detected) {
-				error = `不支持的芯片：${device.chip}。此固件仅支持 ESP32-S3。`;
+				error = `不支援的晶片：${device.chip}。此韌體僅支援 ESP32-S3。`;
 				stage = 'error';
 				await installer.disconnect();
 				return;
 			}
 			board = detected;
-			addLog(`--- 已识别 ${detected.name}（${detected.chipFamily}）`);
+			addLog(`--- 已識別 ${detected.name}（${detected.chipFamily}）`);
 			stage = 'ready';
 		} catch (e) {
 			await installer.disconnect();
@@ -220,7 +220,7 @@
 			// The handle may point at a USB device that no longer exists; make the
 			// next attempt pick one again rather than retry against a ghost.
 			installer.forgetPort();
-			fail(e, '设备未响应，请重新插拔 USB 后重试。');
+			fail(e, '裝置無回應，請重新插拔 USB 後重試。');
 		}
 	}
 
@@ -234,7 +234,7 @@
 			flashErased = true;
 			stage = 'ready';
 		} catch (e) {
-			fail(e, '闪存擦除失败。');
+			fail(e, '快閃記憶體清除失敗。');
 			await installer.disconnect();
 		}
 	}
@@ -252,19 +252,19 @@
 				`${base}/firmware/${board.image}?v=${encodeURIComponent(version)}`,
 				{ cache: 'no-store' }
 			);
-			if (!res.ok) throw new Error(`固件镜像 HTTP 错误：${res.status}`);
+			if (!res.ok) throw new Error(`韌體映像檔 HTTP 錯誤：${res.status}`);
 			const image = new Uint8Array(await res.arrayBuffer());
 			// Pages gzips the .bin. The browser has already decoded the body, so
 			// Content-Length is the compressed size and is smaller than the image.
 			if (image.byteLength < 0x10000 || image[0] !== 0xe9) {
-				throw new Error('下载内容不是合并的 ESP32 固件镜像。');
+				throw new Error('下載內容不是合併的 ESP32 韌體映像檔。');
 			}
 
 			await installer.flash(board, image, (f) => (progress = f));
 
 			stage = 'done';
 		} catch (e) {
-			fail(e, '固件写入失败。');
+			fail(e, '韌體寫入失敗。');
 		} finally {
 			await installer.disconnect();
 		}
@@ -288,11 +288,11 @@
 		cardAbort?.abort();
 		cardAbort = new AbortController();
 		cardBusy = true;
-		cardNote = '请选择正在运行的开发板（不要按住 BOOT）';
+		cardNote = '請選擇正在執行的開發板（不要按住 BOOT）';
 		try {
 			await writeCardAssets((message) => (cardNote = message), cardAbort.signal);
 		} catch (cause) {
-			cardNote = cause instanceof Error ? cause.message : '写入失败';
+			cardNote = cause instanceof Error ? cause.message : '寫入失敗';
 		} finally {
 			cardBusy = false;
 		}
@@ -301,39 +301,39 @@
 	function appendMonitorLine(line: string) {
 		monitorLines = [...monitorLines, line].slice(-1200);
 		if (line.includes('SD_DIAG_END ok=1')) {
-			monitorNote = 'TF 卡检测成功。';
+			monitorNote = 'TF 卡檢測成功。';
 		} else if (line.includes('SD_DIAG_END ok=0')) {
-			monitorNote = 'TF 卡仍未挂载。可以下载日志发给我分析，或尝试下方的“格式化 TF 卡”。';
+			monitorNote = 'TF 卡仍未掛載。可以下載日誌傳給我分析，或嘗試下方的「格式化 TF 卡」。';
 		} else if (line.includes('SD_FORMAT_DONE ok=1')) {
-			monitorNote = 'TF 卡格式化并重新挂载成功！';
+			monitorNote = 'TF 卡格式化並重新掛載成功！';
 		} else if (line.includes('SD_FORMAT_ERROR')) {
-			monitorNote = 'TF 卡格式化失败，请查看下方日志或下载日志分析。';
+			monitorNote = 'TF 卡格式化失敗，請查看下方日誌或下載日誌分析。';
 		} else if (line.includes('MIC_TEST_DONE ok=1')) {
-			monitorNote = 'ES8311 板载麦克风录音测试成功，可在下方查看峰值 (peak) 与电平 (rms)。';
+			monitorNote = 'ES8311 板載咪高峰錄音測試成功，可在下方查看峰值 (peak) 與電平 (rms)。';
 		} else if (line.includes('MIC_TEST_ERROR')) {
-			monitorNote = '板载麦克风测试失败，请查看下方日志。';
+			monitorNote = '板載咪高峰測試失敗，請查看下方日誌。';
 		} else if (line.includes('WIFI_SET_OK')) {
-			wifiNote = 'Wi-Fi 已保存到开发板 NVS，正在连接路由器…';
+			wifiNote = 'Wi-Fi 已儲存到開發板 NVS，正在連接路由器…';
 		} else if (line.includes('WIFI_SET_ERROR')) {
-			wifiError = 'Wi-Fi 保存失败，请检查名称或密码长度。';
+			wifiError = 'Wi-Fi 儲存失敗，請檢查名稱或密碼長度。';
 		} else if (line.includes('WIFI_CLEAR_OK')) {
-			wifiNote = '已清除 NVS 中的 Wi-Fi 配置，开发板屏幕已显示配网二维码。';
+			wifiNote = '已清除 NVS 中的 Wi-Fi 設定，開發板螢幕已顯示配網二維碼。';
 		} else if (line.includes('WIFI_PORTAL_STARTED')) {
-			wifiNote = '开发板屏幕已显示配网二维码，请用手机扫码或连接屏幕提示的热点。';
+			wifiNote = '開發板螢幕已顯示配網二維碼，請用手機掃碼或連接螢幕提示的熱點。';
 		} else if (line.includes('link: ip=')) {
 			const ip = line.split('link: ip=')[1]?.trim();
-			if (ip) wifiNote = `开发板已连上 Wi-Fi，IP：${ip}（局域网地址 perch.local:8765）`;
+			if (ip) wifiNote = `開發板已連上 Wi-Fi，IP：${ip}（區域網絡位址 perch.local:8765）`;
 		} else if (line.includes('SERVER_SET_OK cleared')) {
-			wifiNote = '已清除云端服务器地址，开发板将使用局域网识别主机模式。';
+			wifiNote = '已清除雲端伺服器位址，開發板將改用區域網絡識別主機模式。';
 		} else if (line.includes('SERVER_SET_OK url=')) {
 			const url = line.split('SERVER_SET_OK url=')[1]?.trim();
-			wifiNote = `云端识别服务器已保存到 NVS：${url}`;
+			wifiNote = `雲端識別伺服器已儲存到 NVS：${url}`;
 		} else if (line.includes('SERVER_SET_ERROR')) {
-			wifiError = '服务器 URL 无效（必须以 https:// 或 http:// 开头）。';
+			wifiError = '伺服器 URL 無效（必須以 https:// 或 http:// 開頭）。';
 		} else if (line.includes('CLOUD_TEST_OK')) {
-			wifiNote = '云端 BirdNET 服务器连接成功（HTTP 200）！可以拔掉 USB 去花园使用了。';
+			wifiNote = '雲端 BirdNET 伺服器連接成功（HTTP 200）！可以拔掉 USB 去花園使用了。';
 		} else if (line.includes('CLOUD_TEST_ERROR')) {
-			wifiError = `云端测试失败：${line.split('CLOUD_TEST_ERROR')[1]?.trim() ?? '请查看下方日志'}`;
+			wifiError = `雲端測試失敗：${line.split('CLOUD_TEST_ERROR')[1]?.trim() ?? '請查看下方日誌'}`;
 		}
 		queueMicrotask(() => {
 			if (monitorEl) monitorEl.scrollTop = monitorEl.scrollHeight;
@@ -364,7 +364,7 @@
 			if (!/No port selected|cancelled|The user aborted|NotFoundError/i.test(message)) {
 				monitorError = /[\u4e00-\u9fff]/.test(message)
 					? message
-					: `无法打开串口：${message}`;
+					: `無法開啟串列埠：${message}`;
 			}
 			return false;
 		} finally {
@@ -388,59 +388,59 @@
 		wifiNote = '';
 		const ssid = wifiSsid.trim();
 		if (!ssid) {
-			wifiError = '请先输入 2.4 GHz Wi-Fi 名称（SSID）。';
+			wifiError = '請先輸入 2.4 GHz Wi-Fi 名稱（SSID）。';
 			return;
 		}
 		const ssidBytes = new TextEncoder().encode(ssid);
 		const passBytes = new TextEncoder().encode(wifiPass);
 		if (ssidBytes.length > 32) {
-			wifiError = 'Wi-Fi 名称超过 32 字节限制。';
+			wifiError = 'Wi-Fi 名稱超過 32 位元組限制。';
 			return;
 		}
 		if (passBytes.length > 64) {
-			wifiError = 'Wi-Fi 密码超过 64 字节限制。';
+			wifiError = 'Wi-Fi 密碼超過 64 位元組限制。';
 			return;
 		}
 		if (!(await ensureMonitorOpen())) return;
-		wifiNote = '正在将 Wi-Fi 写入开发板 NVS…';
+		wifiNote = '正在將 Wi-Fi 寫入開發板 NVS…';
 		try {
 			const cmd = `PERCH_WIFI_SET ${encodeHex(ssid)} ${encodeHex(wifiPass)}`;
-			await monitor.send(cmd, appendMonitorLine, `PERCH_WIFI_SET ssid=${ssid} (密码已隐藏)`);
+			await monitor.send(cmd, appendMonitorLine, `PERCH_WIFI_SET ssid=${ssid} (密碼已隱藏)`);
 		} catch (e) {
-			wifiError = e instanceof Error ? e.message : '发送 Wi-Fi 配置失败。';
+			wifiError = e instanceof Error ? e.message : '傳送 Wi-Fi 設定失敗。';
 		}
 	}
 
 	async function queryWifiStatus() {
 		wifiError = '';
 		if (!(await ensureMonitorOpen())) return;
-		wifiNote = '正在查询开发板 Wi-Fi 状态（结果见下方串口日志）…';
+		wifiNote = '正在查詢開發板 Wi-Fi 狀態（結果見下方串列日誌）…';
 		try {
 			await monitor.send('PERCH_WIFI_GET', appendMonitorLine);
 		} catch (e) {
-			wifiError = e instanceof Error ? e.message : '查询 Wi-Fi 状态失败。';
+			wifiError = e instanceof Error ? e.message : '查詢 Wi-Fi 狀態失敗。';
 		}
 	}
 
 	async function showWifiQrPortal() {
 		wifiError = '';
 		if (!(await ensureMonitorOpen())) return;
-		wifiNote = '正在切换到屏幕配网二维码模式…';
+		wifiNote = '正在切換到螢幕配網二維碼模式…';
 		try {
 			await monitor.send('PERCH_WIFI_PORTAL', appendMonitorLine);
 		} catch (e) {
-			wifiError = e instanceof Error ? e.message : '启动配网二维码失败。';
+			wifiError = e instanceof Error ? e.message : '啟動配網二維碼失敗。';
 		}
 	}
 
 	async function clearBoardWifi() {
 		wifiError = '';
 		if (!(await ensureMonitorOpen())) return;
-		wifiNote = '正在清除开发板已保存的 Wi-Fi…';
+		wifiNote = '正在清除開發板已儲存的 Wi-Fi…';
 		try {
 			await monitor.send('PERCH_WIFI_CLEAR', appendMonitorLine);
 		} catch (e) {
-			wifiError = e instanceof Error ? e.message : '清除 Wi-Fi 配置失败。';
+			wifiError = e instanceof Error ? e.message : '清除 Wi-Fi 設定失敗。';
 		}
 	}
 
@@ -449,19 +449,19 @@
 		wifiNote = '';
 		const url = cloudServerUrl.trim().replace(/\/+$/, '');
 		if (!url) {
-			wifiError = '请输入云端服务器 URL（例如 https://你的用户名-perch-birdnet.hf.space）。';
+			wifiError = '請輸入雲端伺服器 URL（例如 https://你的用戶名稱-perch-birdnet.hf.space）。';
 			return;
 		}
 		if (!/^https?:\/\//i.test(url)) {
-			wifiError = '服务器地址必须以 https:// 或 http:// 开头。';
+			wifiError = '伺服器位址必須以 https:// 或 http:// 開頭。';
 			return;
 		}
 		if (new TextEncoder().encode(url).length > 160) {
-			wifiError = '服务器地址超过 160 字节限制。';
+			wifiError = '伺服器位址超過 160 位元組限制。';
 			return;
 		}
 		if (!(await ensureMonitorOpen())) return;
-		wifiNote = '正在将云端服务器地址写入开发板 NVS…';
+		wifiNote = '正在將雲端伺服器位址寫入開發板 NVS…';
 		try {
 			await monitor.send(
 				`PERCH_SERVER_SET ${encodeHex(url)}`,
@@ -469,30 +469,30 @@
 				`PERCH_SERVER_SET url=${url}`
 			);
 		} catch (e) {
-			wifiError = e instanceof Error ? e.message : '保存云端服务器地址失败。';
+			wifiError = e instanceof Error ? e.message : '儲存雲端伺服器位址失敗。';
 		}
 	}
 
 	async function clearCloudServer() {
 		wifiError = '';
 		if (!(await ensureMonitorOpen())) return;
-		wifiNote = '正在清除云端服务器地址…';
+		wifiNote = '正在清除雲端伺服器位址…';
 		try {
 			await monitor.send('PERCH_SERVER_SET -', appendMonitorLine);
 			cloudServerUrl = '';
 		} catch (e) {
-			wifiError = e instanceof Error ? e.message : '清除云端服务器失败。';
+			wifiError = e instanceof Error ? e.message : '清除雲端伺服器失敗。';
 		}
 	}
 
 	async function testCloudServer() {
 		wifiError = '';
 		if (!(await ensureMonitorOpen())) return;
-		wifiNote = '正在通过开发板 Wi-Fi 测试云端服务器 /health（若 Space 正在唤醒可能需要 15–30 秒）…';
+		wifiNote = '正在透過開發板 Wi-Fi 測試雲端伺服器 /health（若 Space 正在喚醒可能需要 15–30 秒）…';
 		try {
 			await monitor.send('PERCH_CLOUD_TEST', appendMonitorLine);
 		} catch (e) {
-			wifiError = e instanceof Error ? e.message : '发送云端测试命令失败。';
+			wifiError = e instanceof Error ? e.message : '傳送雲端測試指令失敗。';
 		}
 	}
 
@@ -500,12 +500,12 @@
 		monitorError = '';
 		formatConfirm = false;
 		if (!(await ensureMonitorOpen())) return;
-		monitorNote = '正在获取设备信息并诊断 TF 卡…';
+		monitorNote = '正在取得裝置資訊並診斷 TF 卡…';
 		try {
 			await monitor.send('PERCH_INFO', appendMonitorLine);
 			await monitor.send('PERCH_SD_DIAG', appendMonitorLine);
 		} catch (e) {
-			monitorError = e instanceof Error ? e.message : '发送诊断命令失败。';
+			monitorError = e instanceof Error ? e.message : '傳送診斷指令失敗。';
 		}
 	}
 
@@ -513,11 +513,11 @@
 		monitorError = '';
 		formatConfirm = false;
 		if (!(await ensureMonitorOpen())) return;
-		monitorNote = '正在格式化 TF 卡（FAT32/exFAT），请不要拔掉 USB 或 TF 卡…';
+		monitorNote = '正在格式化 TF 卡（FAT32/exFAT），請不要拔掉 USB 或 TF 卡…';
 		try {
 			await monitor.send('PERCH_SD_FORMAT', appendMonitorLine);
 		} catch (e) {
-			monitorError = e instanceof Error ? e.message : '发送格式化命令失败。';
+			monitorError = e instanceof Error ? e.message : '傳送格式化指令失敗。';
 		}
 	}
 
@@ -525,11 +525,11 @@
 		monitorError = '';
 		formatConfirm = false;
 		if (!(await ensureMonitorOpen())) return;
-		monitorNote = '正在通过板载 ES8311 麦克风录音 1 秒（48 kHz）…';
+		monitorNote = '正在透過板載 ES8311 咪高峰錄音 1 秒（48 kHz）…';
 		try {
 			await monitor.send('PERCH_MIC_TEST', appendMonitorLine);
 		} catch (e) {
-			monitorError = e instanceof Error ? e.message : '发送麦克风测试命令失败。';
+			monitorError = e instanceof Error ? e.message : '傳送咪高峰測試指令失敗。';
 		}
 	}
 
@@ -537,11 +537,11 @@
 		monitorError = '';
 		formatConfirm = false;
 		if (!(await ensureMonitorOpen())) return;
-		monitorNote = '已发送重启命令，开发板重启后可能需要重新点击“打开串口”。';
+		monitorNote = '已傳送重啟指令，開發板重啟後可能需要重新點擊「開啟串列監視器」。';
 		try {
 			await monitor.send('PERCH_REBOOT', appendMonitorLine);
 		} catch (e) {
-			monitorError = e instanceof Error ? e.message : '发送重启命令失败。';
+			monitorError = e instanceof Error ? e.message : '傳送重啟指令失敗。';
 		}
 	}
 
@@ -643,65 +643,65 @@
 			<span class="badge">SpotPear ESP32-S3-AI-1.54-MUMA</span>
 		</div>
 		<p class="strap">
-			<span>ESP32-S3R8 · 8 MB PSRAM · 16 MB 闪存</span><b>/</b>
-			<span>2423 种鸟类 · 12724 个音节</span><b>/</b>
-			<span>22.05 kHz 设备端实时合成</span><b>/</b>
-			<span>中文和贴纸放在 TF 卡</span>
+			<span>ESP32-S3R8 · 8 MB PSRAM · 16 MB 快閃記憶體</span><b>/</b>
+			<span>2423 種鳥類 · 12724 個音節</span><b>/</b>
+			<span>22.05 kHz 裝置端即時合成</span><b>/</b>
+			<span>中文字體與貼紙存於 TF 卡</span>
 		</p>
 
 		<p class="lede">
-			口袋里的黎明合唱。设备使用 Mindlin–Laje 鸟类鸣管物理模型，实时合成
-			2423 种鸟类的鸣唱，与<a href={PARENT_PROJECT.url}>{PARENT_PROJECT.name}</a>使用相同的振荡器。
-			不保存录音：每个音符都由气囊压力与鸣管张力这两个真实鸟类也会控制的参数计算而来。
+			口袋裡的黎明合唱。裝置使用 Mindlin–Laje 鳥類鳴管物理模型，即時合成
+			2423 種鳥類的鳴唱，與<a href={PARENT_PROJECT.url}>{PARENT_PROJECT.name}</a>使用相同的振盪器。
+			不儲存錄音：每個音符都由氣囊壓力與鳴管張力這兩個真實鳥類也會控制的參數計算而來。
 		</p>
 		<p class="lede">
-			开机后屏幕亮起并显示白色 PERCH，然后进入雷达。侧面 BOOT 开始或停止录音，触摸屏幕切换合唱和独奏。
-			这块板用侧面 BOOT 和触摸屏两颗按键操作。连接 SpotPear 1.54 寸板，即可从此页面烧录。
+			開機後螢幕亮起並顯示白色 PERCH，然後進入雷達。側面 BOOT 開始或停止錄音，輕觸螢幕切換合唱與獨奏。
+			這塊板以側面 BOOT 和觸控螢幕兩顆按鍵操作。連接 SpotPear 1.54 吋開發板，即可從此頁面燒錄。
 		</p>
 
-		<p class="note">开发板是 240 × 240 ST7789 屏。侧面 BOOT 和触摸屏是两颗按键；另一侧是硬件电源键。</p>
+		<p class="note">開發板為 240 × 240 ST7789 螢幕。側面 BOOT 與觸控螢幕為兩顆操作按鍵；另一側是硬件電源鍵。</p>
 	</header>
 
 	{#if !supported}
 		<div class="notice warn">
-			<strong>此浏览器无法访问 USB 设备。</strong>
+			<strong>此瀏覽器無法存取 USB 裝置。</strong>
 			<p>
-				需要支持 Web Serial 的浏览器。请使用新版 Chrome、Edge 或 Opera；
-				Safari 和移动端浏览器不支持。也可以使用下方手动烧录方式写入同一固件。
+				需要支援 Web Serial 的瀏覽器。請使用新版 Chrome、Edge 或 Opera；
+				Safari 和流動裝置瀏覽器不支援。亦可使用下方手動燒錄方式寫入同一韌體。
 			</p>
 		</div>
 	{:else}
 		<section class="step" class:muted={stage !== 'idle' && stage !== 'connecting'}>
-			<h2><span class="num">01</span> 连接设备</h2>
+			<h2><span class="num">01</span> 連接裝置</h2>
 
 			{#if device}
 				<dl class="deflist">
-					<div><dt>芯片</dt><dd class="mono">{device.chip}</dd></div>
-					<div><dt>MAC 地址</dt><dd class="mono">{device.mac}</dd></div>
+					<div><dt>晶片</dt><dd class="mono">{device.chip}</dd></div>
+					<div><dt>MAC 位址</dt><dd class="mono">{device.mac}</dd></div>
 					<div><dt>USB</dt><dd class="mono">{device.port}</dd></div>
-					<div><dt>开发板</dt><dd>{detected?.name ?? '未识别'}</dd></div>
+					<div><dt>開發板</dt><dd>{detected?.name ?? '未識別'}</dd></div>
 				</dl>
 			{:else}
-				<p>请使用 USB 数据线连接开发板。设备通过 ESP32-S3 原生 USB 烧录，选择框会筛选乐鑫设备。</p>
+				<p>請使用 USB 數據線連接開發板。裝置透過 ESP32-S3 原生 USB 燒錄，選擇視窗會篩選樂鑫裝置。</p>
 				<div class="actions">
 					<button class="primary" on:click={() => connect()} disabled={stage === 'connecting'}>
-						{stage === 'connecting' ? '正在连接…' : '连接设备'}
+						{stage === 'connecting' ? '正在連接…' : '連接裝置'}
 					</button>
 					<button on:click={() => connect(true)} disabled={stage === 'connecting'}>
-						显示全部端口
+						顯示全部連接埠
 					</button>
 				</div>
 				<p class="note">
-					<b>下载模式：</b>按住 <b>BOOT</b> 并重新插拔 USB 或重新上电，然后松开 BOOT。
-					点击“连接设备”，选择 <span class="mono">USB JTAG/serial debug unit</span>。
+					<b>下載模式：</b>按住 <b>BOOT</b> 並重新插拔 USB 或重新通電，然後鬆開 BOOT。
+					點擊「連接裝置」，選擇 <span class="mono">USB JTAG/serial debug unit</span>。
 				</p>
-				<p class="note">如果之后重新烧录时无法自动进入引导程序，请重复上述 BOOT 操作。正常使用时不要按住 BOOT。</p>
+				<p class="note">如果之後重新燒錄時無法自動進入引導程式，請重複上述 BOOT 操作。正常使用時不要按住 BOOT。</p>
 			{/if}
 		</section>
 
 		<section class="step">
-			<h2><span class="num">02</span> 选择开发板</h2>
-			<p>这里只提供适用于 SpotPear ESP32-S3-AI-1.54-MUMA 的 ESP32-S3 固件。连接时会先读取芯片，芯片与固件匹配后才能安装。</p>
+			<h2><span class="num">02</span> 選擇開發板</h2>
+			<p>這裡僅提供適用於 SpotPear ESP32-S3-AI-1.54-MUMA 的 ESP32-S3 韌體。連接時會先讀取晶片，晶片與韌體相符後才能安裝。</p>
 			<div class="actions">
 				{#each meta?.boards ?? [] as b (b.id)}
 					<button class:on={board?.id === b.id} on:click={() => (board = b)}>
@@ -711,89 +711,89 @@
 			</div>
 			{#if mismatch && detected}
 				<div class="notice warn">
-					<strong>检测到不同的开发板。</strong>
-					<p>芯片为 {detected.chipFamily}，与所选固件不匹配。只有芯片和固件匹配后才能安装。</p>
+					<strong>偵測到不同的開發板。</strong>
+					<p>晶片為 {detected.chipFamily}，與所選韌體不相符。只有晶片與韌體相符後才能安裝。</p>
 				</div>
 			{/if}
 		</section>
 
 		<section class="step" class:muted={!device}>
-			<h2><span class="num">03</span> 安装固件</h2>
+			<h2><span class="num">03</span> 安裝韌體</h2>
 
 			{#if stage === 'flashing'}
 				<div class="bar"><span style="width: {Math.round(progress * 100)}%"></span></div>
-				<p class="note mono">正在写入固件 — {Math.round(progress * 100)} %</p>
+				<p class="note mono">正在寫入韌體 — {Math.round(progress * 100)} %</p>
 			{:else if stage === 'done'}
 				<div class="notice ok">
-					<strong>安装完成。</strong>
-					<p>屏幕应亮起并显示白色 PERCH。如果仍然全黑，拔掉 USB，按电源键再开机。按住 BOOT 会停在下载模式。</p>
+					<strong>安裝完成。</strong>
+					<p>螢幕應亮起並顯示白色 PERCH。如果仍然全黑，請拔掉 USB，按電源鍵再開機。按住 BOOT 會停在下載模式。</p>
 				</div>
-				<div class="actions"><button on:click={startOver}>烧录另一块开发板</button></div>
+				<div class="actions"><button on:click={startOver}>燒錄另一塊開發板</button></div>
 			{:else if stage === 'erasing'}
-				<p class="note">正在擦除整片闪存。请不要拔掉 USB。擦除后屏幕会全黑，需要马上再安装。</p>
+				<p class="note">正在清除整片快閃記憶體。請不要拔掉 USB。清除後螢幕會全黑，需要立即重新安裝。</p>
 			{:else}
 				<div class="actions">
 					<button class="primary" on:click={install} disabled={!canInstall}>
-						安装 Lyrebird
+						安裝 Lyrebird
 					</button>
-					<button on:click={eraseDevice} disabled={!canInstall}>擦除闪存</button>
+					<button on:click={eraseDevice} disabled={!canInstall}>清除快閃記憶體</button>
 				</div>
 				{#if flashErased}
 					<div class="notice ok">
-						<strong>闪存已擦除。</strong>
-						<p>旧程序已经清掉。现在点安装。安装完成前屏幕会保持全黑。</p>
+						<strong>快閃記憶體已清除。</strong>
+						<p>舊程式已經清除。現在點擊安裝。安裝完成前螢幕會保持全黑。</p>
 					</div>
 				{/if}
 				<p class="note">
-					将引导程序、分区表和固件作为一个镜像写入，约需一分钟。
-					擦除会清掉开发板上一次写入的程序，然后再点安装。
+					將引導程式、分區表和韌體作為單一映像檔寫入，約需一分鐘。
+					清除會清掉開發板上一次寫入的程式，然後再點擊安裝。
 					{#if meta}<span class="mono">版本 {meta.version}</span>{/if}
 				</p>
 			{/if}
 
 			{#if error && appPort}
 				<div class="notice warn">
-					<strong>此端口是运行中的开发板，不是烧录引导程序。</strong>
+					<strong>此連接埠是執行中的開發板，不是燒錄引導程式。</strong>
 					<p>
-						ESP32-S3 的原生 USB 会呈现两种不同设备：运行固件时的设备和 ROM 烧录引导程序。
-						只有后者可以写入固件。切换到引导程序会更换 USB 设备，因此浏览器先前授权的端口会失效。
+						ESP32-S3 的原生 USB 會呈現兩種不同裝置：執行韌體時的裝置和 ROM 燒錄引導程式。
+						只有後者可以寫入韌體。切換到引導程式會更換 USB 裝置，因此瀏覽器先前授權的連接埠會失效。
 					</p>
 					<p>
-						请按住 BOOT 并重新插拔 USB 或重新上电，松开 BOOT 后再次连接，选择
+						請按住 BOOT 並重新插拔 USB 或重新通電，鬆開 BOOT 後再次連接，選擇
 						<span class="mono">USB JTAG/serial debug unit</span>。
 					</p>
 					<div class="actions">
-						<button class="primary" on:click={() => connect(true)}>重新选择端口</button>
+						<button class="primary" on:click={() => connect(true)}>重新選擇連接埠</button>
 					</div>
 				</div>
 			{:else if error}
 				<div class="notice warn">
-					<strong>安装未完成。</strong>
+					<strong>安裝未完成。</strong>
 					<p class="mono errline">{error}</p>
 					{#if errorHint}<p class="errhint">{errorHint}</p>{/if}
 					{#if log.length}
 						<details>
-							<summary>esptool 技术日志 — 共 {log.length} 行</summary>
+							<summary>esptool 技術日誌 — 共 {log.length} 行</summary>
 							<pre>{log.join('\n')}</pre>
 						</details>
 					{/if}
 					<div class="actions">
-						<button class="primary" on:click={() => connect()}>选择端口并重试</button>
-						<button on:click={startOver}>重新开始</button>
+						<button class="primary" on:click={() => connect()}>選擇連接埠並重試</button>
+						<button on:click={startOver}>重新開始</button>
 					</div>
 				</div>
 			{/if}
 		</section>
 
 		<section class="step">
-			<h2><span class="num">04</span> 写入中文字体和贴纸</h2>
+			<h2><span class="num">04</span> 寫入中文字體和貼紙</h2>
 			<p>
-				开发板已经开机、屏幕出现 PERCH 之后，用这个按钮把中文字体和鸟类贴纸写到 TF 卡。
-				字体约 17 MB。全部贴纸约 2400 张，需要较长时间，可以随时取消。
+				開發板已經開機、螢幕出現 PERCH 之後，用這個按鈕把中文字體和繁體中文鳥類貼紙寫入 TF 卡。
+				字體約 17 MB。全部貼紙約 2400 張，需要較長時間，可隨時取消（已寫入的檔案會保留，下次可續傳）。
 			</p>
 			<div class="actions">
 				<button class="primary" on:click={loadCard} disabled={cardBusy}>
-					{cardBusy ? '正在写入…' : '写入中文字体和贴纸'}
+					{cardBusy ? '正在寫入…' : '寫入中文字體和貼紙'}
 				</button>
 				{#if cardBusy}
 					<button on:click={() => cardAbort?.abort()}>取消</button>
@@ -803,80 +803,80 @@
 		</section>
 
 		<section class="step" id="wifi">
-			<h2><span class="num">05</span> Wi-Fi 与云端识别服务器配置（保存到 NVS）</h2>
+			<h2><span class="num">05</span> Wi-Fi 與雲端識別伺服器設定（儲存到 NVS）</h2>
 			<p>
-				开发板将 Wi-Fi 凭据与可选的云端 BirdNET 服务器地址保存在板载 NVS 中，无需重新编译固件。
-				未配置 Wi-Fi 时，开机也会自动在 240 × 240 屏幕上显示配网二维码（手机扫码连接
-				<span class="mono">Perch-XXXX</span> 热点并访问 <span class="mono">http://192.168.4.1</span>；
-				短按 BOOT 或触摸屏可跳过）。
+				開發板會將 Wi-Fi 憑證及可選的雲端 BirdNET 伺服器位址儲存於板載 NVS 中，無需重新編譯韌體。
+				未設定 Wi-Fi 時，開機亦會自動在 240 × 240 螢幕上顯示配網二維碼（手機掃碼連接
+				<span class="mono">Perch-XXXX</span> 熱點並瀏覽 <span class="mono">http://192.168.4.1</span>；
+				短按 BOOT 或輕觸螢幕可略過）。
 			</p>
 			<div class="field-grid">
 				<label>
-					<span>Wi-Fi 名称（仅支持 2.4 GHz）</span>
+					<span>Wi-Fi 名稱（僅支援 2.4 GHz）</span>
 					<input
 						type="text"
 						bind:value={wifiSsid}
 						maxlength="32"
 						autocomplete="off"
-						placeholder="输入 Wi-Fi SSID"
+						placeholder="輸入 Wi-Fi SSID"
 					/>
 				</label>
 				<label>
-					<span>Wi-Fi 密码（开放网络可留空）</span>
+					<span>Wi-Fi 密碼（開放網絡可留空）</span>
 					<input
 						type="password"
 						bind:value={wifiPass}
 						maxlength="64"
 						autocomplete="off"
-						placeholder="输入密码"
+						placeholder="輸入密碼"
 					/>
 				</label>
 			</div>
 			<div class="actions">
 				<button class="primary" on:click={saveWifiToBoard} disabled={monitorBusy || cardBusy}>
-					保存 Wi-Fi 到开发板
+					儲存 Wi-Fi 到開發板
 				</button>
 				<button on:click={queryWifiStatus} disabled={monitorBusy || cardBusy}>
-					查询当前配置
+					查詢目前設定
 				</button>
 				<button on:click={showWifiQrPortal} disabled={monitorBusy || cardBusy}>
-					屏幕显示配网二维码
+					螢幕顯示配網二維碼
 				</button>
 				<button class="danger" on:click={clearBoardWifi} disabled={monitorBusy || cardBusy}>
-					清除已保存 Wi-Fi
+					清除已儲存 Wi-Fi
 				</button>
 			</div>
 
 			<div class="field-grid">
 				<label style="grid-column: 1 / -1;">
-					<span>云端 BirdNET 服务器 URL（零室内电脑模式，可选 · 支持 Hugging Face Spaces / Cloud Run）</span>
+					<span>雲端 BirdNET 伺服器 URL（零室內電腦模式，可選 · 支援 Hugging Face Spaces / Cloud Run）</span>
 					<input
 						type="url"
 						bind:value={cloudServerUrl}
 						maxlength="160"
 						autocomplete="off"
-						placeholder="https://你的用户名-perch-birdnet.hf.space"
+						placeholder="https://你的用戶名稱-perch-birdnet.hf.space"
 					/>
 				</label>
 			</div>
 			<div class="actions">
 				<button class="primary" on:click={saveCloudServer} disabled={monitorBusy || cardBusy}>
-					保存云端服务器
+					儲存雲端伺服器
 				</button>
 				<button on:click={testCloudServer} disabled={monitorBusy || cardBusy}>
-					测试云端连接
+					測試雲端連接
 				</button>
 				<button on:click={clearCloudServer} disabled={monitorBusy || cardBusy}>
-					清除服务器（改回局域网）
+					清除伺服器（改回區域網絡）
 				</button>
 			</div>
 			<p class="note">
-				配置云端 URL 后，按下 BOOT 或触摸屏会直接通过板载 ES8311 麦克风录音 3 秒并上传至云端 BirdNET v2.4 识别，无需运行室内电脑。
-				部署教程见仓库 <a href="{REPO_URL}/tree/main/cloud/huggingface-space">cloud/huggingface-space</a>。
+				設定雲端 URL 後，按下 BOOT 或觸控螢幕會直接透過板載 ES8311 咪高峰錄音 3 秒並上傳至雲端 BirdNET v2.4 識別，無需運行室內電腦。
+				部署教學見儲存庫 <a href="{REPO_URL}/tree/main/cloud/huggingface-space">cloud/huggingface-space</a>。
 			</p>
 			{#if wifiError}
 				<div class="notice warn">
-					<strong>配置错误</strong>
+					<strong>設定錯誤</strong>
 					<p class="mono errline">{wifiError}</p>
 				</div>
 			{/if}
@@ -884,27 +884,27 @@
 		</section>
 
 		<section class="step" id="monitor">
-			<h2><span class="num">06</span> 串口监视器、TF 卡与板载麦克风诊断</h2>
+			<h2><span class="num">06</span> 串列監視器、TF 卡與板載咪高峰診斷</h2>
 			<p>
-				先烧录上方最新固件并正常开机（不要按住 BOOT）。打开串口监视器即可查看实时调试日志、一键诊断 TF 卡（SPI 与 1-bit SDMMC 探测）、
-				格式化 TF 卡、测试 SpotPear ES8311 板载麦克风，并下载完整日志用于排障。
+				先燒錄上方最新韌體並正常開機（不要按住 BOOT）。開啟串列監視器即可查看即時除錯日誌、一鍵診斷 TF 卡（SPI 與 1-bit SDMMC 偵測）、
+				格式化 TF 卡、測試 SpotPear ES8311 板載咪高峰，並下載完整日誌作排錯之用。
 			</p>
 			<div class="actions">
 				{#if monitorOpen}
-					<button on:click={disconnectMonitor}>断开串口</button>
+					<button on:click={disconnectMonitor}>中斷串列連接</button>
 				{:else}
 					<button class="primary" on:click={() => connectMonitor(false)} disabled={monitorBusy}>
-						{monitorBusy ? '正在打开串口…' : '打开串口监视器'}
+						{monitorBusy ? '正在開啟串列埠…' : '開啟串列監視器'}
 					</button>
 					<button on:click={() => connectMonitor(true)} disabled={monitorBusy}>
-						显示全部端口
+						顯示全部連接埠
 					</button>
 				{/if}
 				<button on:click={runCardDiagnose} disabled={monitorBusy || cardBusy}>
-					诊断 TF 卡
+					診斷 TF 卡
 				</button>
 				<button on:click={runMicTest} disabled={monitorBusy || cardBusy}>
-					测试板载麦克风 (ES8311)
+					測試板載咪高峰 (ES8311)
 				</button>
 				<button
 					class="danger"
@@ -914,19 +914,19 @@
 					格式化 TF 卡
 				</button>
 				<button on:click={rebootFromMonitor} disabled={!monitorOpen || monitorBusy}>
-					重启开发板
+					重啟開發板
 				</button>
 			</div>
 
 			{#if formatConfirm}
 				<div class="notice warn">
-					<strong>确认格式化 TF 卡？</strong>
+					<strong>確認格式化 TF 卡？</strong>
 					<p>
-						这会清空 TF 卡上的所有现有文件并重新创建 FAT32（≤ 32 GB）或 exFAT（&gt; 32 GB）文件系统。
-						请确认已插入 TF 卡且开发板运行的是最新固件。
+						這會清空 TF 卡上的所有現有檔案並重新建立 FAT32（≤ 32 GB）或 exFAT（&gt; 32 GB）檔案系統。
+						請確認已插入 TF 卡且開發板執行的是最新韌體。
 					</p>
 					<div class="actions">
-						<button class="primary" on:click={runCardFormat}>确认格式化</button>
+						<button class="primary" on:click={runCardFormat}>確認格式化</button>
 						<button on:click={() => (formatConfirm = false)}>取消</button>
 					</div>
 				</div>
@@ -934,7 +934,7 @@
 
 			{#if monitorError}
 				<div class="notice warn">
-					<strong>串口错误</strong>
+					<strong>串列埠錯誤</strong>
 					<p class="mono errline">{monitorError}</p>
 				</div>
 			{/if}
@@ -942,26 +942,26 @@
 
 			<div class="actions">
 				<button on:click={downloadMonitorLog} disabled={!monitorLines.length}>
-					下载日志 (.txt)
+					下載日誌 (.txt)
 				</button>
 				<button on:click={copyMonitorLog} disabled={!monitorLines.length}>
-					{monitorCopied ? '已复制日志' : '复制日志'}
+					{monitorCopied ? '已複製日誌' : '複製日誌'}
 				</button>
-				<button on:click={clearMonitorLog} disabled={!monitorLines.length}>清空日志</button>
+				<button on:click={clearMonitorLog} disabled={!monitorLines.length}>清空日誌</button>
 			</div>
 
 			<pre class="monitor-log" bind:this={monitorEl}>{monitorLines.length
 					? monitorLines.join('\n')
-					: '（尚未连接串口。点击“打开串口监视器”或“诊断 TF 卡”，然后选择运行中的开发板端口。）'}</pre>
+					: '（尚未連接串列埠。點擊「開啟串列監視器」或「診斷 TF 卡」，然後選擇執行中的開發板連接埠。）'}</pre>
 		</section>
 	{/if}
 
 	<section class="step" id="manual">
-		<h2><span class="num">07</span> 不使用 Web Serial 手动烧录</h2>
+		<h2><span class="num">07</span> 不使用 Web Serial 手動燒錄</h2>
 		<p>
-			适用于 Safari、移动端浏览器，或 USB 选择框没有设备的情况。
+			適用於 Safari、流動裝置瀏覽器，或 USB 選擇視窗沒有顯示裝置的情況。
 			使用 <a href="https://docs.espressif.com/projects/esptool/en/latest/esp32/">esptool</a>
-			（<code>pip install esptool</code>）写入同一份固件。
+			（<code>pip install esptool</code>）寫入同一份韌體。
 		</p>
 
 		<div class="actions">
@@ -970,60 +970,60 @@
 				href="{base}/firmware/{board?.image ?? 'lyrebird-spotpear-muma-1-54.bin'}"
 				download
 			>
-				下载{board?.name ?? '固件'}
+				下載{board?.name ?? '韌體'}
 			</a>
 			<button on:click={copyCommand} disabled={!manualCommand}>
-				{copied ? '已复制' : '复制命令'}
+				{copied ? '已複製' : '複製指令'}
 			</button>
 		</div>
 
 		<pre class="command"><code>{manualCommand}</code></pre>
 
 		<p class="note">
-			在下载文件所在目录运行此命令。如果 esptool 选择了错误端口，请添加
-			<code>--port /dev/ttyUSB0</code>（或 <code>COM3</code>）。如果提示权限不足，请运行
-			<code>sudo usermod -aG dialout $USER</code>，然后注销并重新登录。
+			在下載檔案所在目錄執行此指令。如果 esptool 選擇了錯誤連接埠，請加入
+			<code>--port /dev/ttyUSB0</code>（或 <code>COM3</code>）。如果提示權限不足，請執行
+			<code>sudo usermod -aG dialout $USER</code>，然後登出並重新登入。
 		</p>
 	</section>
 
 	<section class="step">
-		<h2><span class="num">08</span> 操作说明</h2>
-		<p>这块 1.54 寸板只有两颗可以点击的键。侧面 BOOT 是第一颗，触摸屏任意位置是第二颗。另一侧按键只负责开关电源，固件读不到它。</p>
-		<p class="note">原来的三块触摸区（上一只、模式、下一只）收成这两颗键。录音流程两颗键都能用，结果页才把它们分开。</p>
+		<h2><span class="num">08</span> 操作說明</h2>
+		<p>這塊 1.54 吋板只有兩顆可按的鍵。側面 BOOT 是第一顆，觸控螢幕任意位置是第二顆。另一側按鍵只負責開關電源，韌體無法讀取它。</p>
+		<p class="note">原來的三塊觸控區（上一隻、模式、下一隻）整合為這兩顆鍵。錄音流程兩顆鍵都可使用，結果頁才會區分兩者功能。</p>
 
 		<dl class="deflist">
 			<div>
 				<dt>BOOT 短按</dt>
 				<dd>
-					在雷达页<b>开始录音</b>，再按一次停止。短于 3 秒会取消，满 30 秒自动停止。
-					结果页短按回到雷达。
+					在雷達頁<b>開始錄音</b>，再按一次停止。短於 3 秒會取消，滿 30 秒自動停止。
+					結果頁短按返回雷達。
 				</dd>
 			</div>
 			<div>
-				<dt>触摸短按</dt>
+				<dt>輕觸螢幕</dt>
 				<dd>
-					雷达、录音和识别中，与 BOOT 相同。结果页短按在合唱和独奏之间切换：
-					四只鸟相互应答，或一只鸟连续鸣唱。
+					在雷達、錄音和識別中，與 BOOT 相同。結果頁短按可在合唱與獨奏之間切換：
+					四隻鳥互相應答，或一隻鳥連續鳴唱。
 				</dd>
 			</div>
 			<div>
-				<dt>电源键</dt>
-				<dd>硬件锁存开关。用它开机或关机。烧录时如果屏幕不亮，先按一下电源键，再按住 BOOT 重新插拔 USB。</dd>
+				<dt>電源鍵</dt>
+				<dd>硬件鎖存開關。用它開機或關機。燒錄時如果螢幕不亮，請先按一下電源鍵，再按住 BOOT 重新插拔 USB。</dd>
 			</div>
 		</dl>
 
 		<p class="note">
-			<b>屏幕像一台置身于鸟类参数库中的摄像机。</b>没有鸣唱时画面保持黑色。
-			鸟鸣开始时会出现虚线十字，随后延伸出由圆点组成的轨迹：响处粗、弱处细，
-			正在鸣唱的音符则显示为带光晕的圆点。镜头会跟随鸣唱的鸟类，并随鸣唱范围调整远近。
+			<b>螢幕就像一台置身於鳥類參數庫中的攝影機。</b>沒有鳴唱時畫面保持黑色。
+			鳥鳴開始時會出現虛線十字，隨後延伸出由圓點組成的軌跡：響亮處粗、輕弱處細，
+			正在鳴唱的音符則顯示為帶光暈的圓點。鏡頭會跟隨鳴唱的鳥類，並隨鳴唱範圍調整遠近。
 		</p>
 
-		<p class="note">它展示的不是频率，而是 2423 种鸟类中谁在鸣唱、它位于参数库的什么位置，以及这首鸣唱如何展开。</p>
+		<p class="note">它展示的不是頻率，而是 2423 種鳥類中誰在鳴唱、它位於參數庫的什麼位置，以及這首鳴唱如何展開。</p>
 	</section>
 
 	<footer>
 		<div class="links">
-			<a href={REPO_URL}>源代码</a>
+			<a href={REPO_URL}>原始碼</a>
 			<a href={PARENT_PROJECT.url}>{PARENT_PROJECT.name}</a>
 			<a href={ARTIST.url}>{ARTIST.name}</a>
 		</div>

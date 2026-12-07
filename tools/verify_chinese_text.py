@@ -194,7 +194,7 @@ int main() {
     s_face = face;
     s_ready = true;
 
-    chineseTextDrawBuffer(s_pixels, 480, 64, 12, 8, 2, 0xFFFF, 0x18E3, "标题");
+    chineseTextDrawBuffer(s_pixels, 480, 64, 12, 8, 2, 0xFFFF, 0x18E3, "標題");
     chineseTextDraw(20, 394, 2, 0xFFFF, 0x0000, "模式");
     if (s_display.bitmapCalls != 1 || s_display.bitmapX != 20 || s_display.bitmapY != 394) {
         std::cerr << "FAIL: direct text must render from a local buffer at the screen coordinates\n";

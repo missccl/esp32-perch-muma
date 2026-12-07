@@ -32,17 +32,17 @@ def main():
             failures.append(f"no Chinese characters at species index {index}: {name}")
 
     expected_overrides = {
-        "parus_minor": "远东山雀",
-        "pachycephala_fulvotincta": "锈胸啸鹟",
-        "chrysococcyx_lucidus": "金鹃",
-        "colluricincla_rufogaster": "澳洲棕鵙鹟",
-        "cercotrichas_coryphoeus": "卡如薮鸲",
-        "pachycephala_fuliginosa": "西方啸鹟",
-        "habia_cristata": "红冠蚁唐纳雀",
-        "mirafra_affinis": "杰氏歌百灵",
-        "bubulcus_ibis": "牛背鹭",
-        "lanius_melanoleucus": "白肩鹊鵙",
-        "cercotrichas_signata": "褐薮鸲",
+        "parus_minor": "遠東山雀",
+        "pachycephala_fulvotincta": "鏽胸嘯鶲",
+        "chrysococcyx_lucidus": "金鵑",
+        "colluricincla_rufogaster": "澳洲棕鵙鶲",
+        "cercotrichas_coryphoeus": "卡如藪鴝",
+        "pachycephala_fuliginosa": "西方嘯鶲",
+        "habia_cristata": "紅冠蟻唐納雀",
+        "mirafra_affinis": "傑氏歌百靈",
+        "bubulcus_ibis": "牛背鷺",
+        "lanius_melanoleucus": "白肩鵲鵙",
+        "cercotrichas_signata": "褐藪鴝",
         "cecropis_striolata": "斑腰燕",
     }
     for index, (_, symbol) in enumerate(entries):

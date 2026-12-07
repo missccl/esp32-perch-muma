@@ -78,7 +78,7 @@ TextFitResult resultUiText(int16_t x, int16_t y, int16_t width, int16_t height,
                            const char* text, uint8_t maxSize, uint8_t minSize,
                            uint16_t color, uint16_t background) {
     const bool missing = !text || !*text;
-    if (missing) text = "暂无资料";
+    if (missing) text = "暫無資料";
     char candidate[192];
     snprintf(candidate, sizeof(candidate), "%s", text);
 
@@ -107,7 +107,7 @@ TextFitResult resultUiText(int16_t x, int16_t y, int16_t width, int16_t height,
         }
     }
 
-    snprintf(candidate, sizeof(candidate), "暂无资料");
+    snprintf(candidate, sizeof(candidate), "暫無資料");
     const int fallbackWidth = uiTextWidth(candidate, minSize);
     if (fallbackWidth > 0 && fallbackWidth <= width && minSize * 14 <= height) {
         uiDrawText(x, y, minSize, color, background, candidate);
@@ -141,12 +141,12 @@ void resultUiDraw(const CacheEntry& entry, float confidence, const char* status)
                                             RESULT_STICKER_SIZE, RESULT_STICKER_SIZE);
         } else {
             panelMessage(RESULT_STICKER_X + 4, RESULT_STICKER_Y + 20,
-                         RESULT_STICKER_SIZE - 8, "贴纸读取失败", C_HEAD);
+                         RESULT_STICKER_SIZE - 8, "貼紙讀取失敗", C_HEAD);
         }
         free(pixels);
     } else {
         panelMessage(RESULT_STICKER_X + 4, RESULT_STICKER_Y + 20,
-                     RESULT_STICKER_SIZE - 8, "暂无贴纸", C_HEAD);
+                     RESULT_STICKER_SIZE - 8, "暫無貼紙", C_HEAD);
     }
     panelFrame(RESULT_ANIMATION_X, RESULT_ANIMATION_Y,
                RESULT_ANIMATION_W, RESULT_ANIMATION_H);
@@ -157,7 +157,7 @@ void resultUiDraw(const CacheEntry& entry, float confidence, const char* status)
         galaxyReset();
     } else {
         panelMessage(RESULT_ANIMATION_X + 8, RESULT_ANIMATION_Y + 18,
-                     RESULT_ANIMATION_W - 16, "暂无合成音");
+                     RESULT_ANIMATION_W - 16, "暫無合成音");
     }
 
     char footer[192];

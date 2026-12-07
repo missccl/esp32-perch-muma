@@ -116,13 +116,13 @@ bool downloadAndCacheSticker(const String& baseUrl, const String& stickerPath,
         "zh=%s\n"
         "en=%s\n"
         "authority=%s\n"
-        "length=暂无资料\n"
-        "mass=暂无资料\n"
-        "months=暂无资料\n"
-        "places=暂无资料\n"
-        "recordCutoff=暂无资料\n"
-        "recordBasis=云端 BirdNET v2.4\n"
-        "stickerCredit=花叔鸟类贴纸\n"
+        "length=暫無資料\n"
+        "mass=暫無資料\n"
+        "months=暫無資料\n"
+        "places=暫無資料\n"
+        "recordCutoff=暫無資料\n"
+        "recordBasis=雲端 BirdNET v2.4\n"
+        "stickerCredit=花叔鳥類貼紙\n"
         "dataCredit=BirdNET v2.4\n"
         "sourceCredit=Perch Cloud\n",
         result.mapVersion,
@@ -132,7 +132,7 @@ bool downloadAndCacheSticker(const String& baseUrl, const String& stickerPath,
         result.scientificName,
         entry.zh,
         entry.en,
-        entry.authority[0] ? entry.authority : "暂无资料");
+        entry.authority[0] ? entry.authority : "暫無資料");
     if (metaLen <= 0 || (size_t)metaLen >= sizeof(metaBuf)) return false;
 
     const uint32_t metaCrc = crc32Update(0, (const uint8_t*)metaBuf, (size_t)metaLen);
@@ -156,18 +156,18 @@ bool cloudRecognizePcm(const uint8_t* pcm, size_t pcmBytes,
     outEntry.speciesIndex = -1;
 
     if (!pcm || pcmBytes == 0) {
-        setErr(errBuf, errCap, "录音数据为空");
+        setErr(errBuf, errCap, "錄音資料為空");
         return false;
     }
     if (WiFi.status() != WL_CONNECTED) {
         Serial.printf("cloud: WiFi not connected (status=%d)\n", (int)WiFi.status());
-        setErr(errBuf, errCap, "Wi-Fi 未连接");
+        setErr(errBuf, errCap, "Wi-Fi 未連接");
         return false;
     }
 
     char baseUrlBuf[164] = {0};
     if (!wifiServerUrlLoad(baseUrlBuf, sizeof(baseUrlBuf))) {
-        setErr(errBuf, errCap, "未配置云端服务器");
+        setErr(errBuf, errCap, "未設定雲端伺服器");
         return false;
     }
 
@@ -179,7 +179,7 @@ bool cloudRecognizePcm(const uint8_t* pcm, size_t pcmBytes,
     NetworkClientSecure tlsClient;
     HTTPClient http;
     if (!beginHttp(http, plainClient, tlsClient, url)) {
-        setErr(errBuf, errCap, "云端连接初始化失败");
+        setErr(errBuf, errCap, "雲端連線初始化失敗");
         return false;
     }
     http.addHeader("Content-Type", "application/octet-stream");
@@ -188,7 +188,7 @@ bool cloudRecognizePcm(const uint8_t* pcm, size_t pcmBytes,
         Serial.printf("cloud: recognize HTTP error %d (%s)\n",
                       code, http.errorToString(code).c_str());
         http.end();
-        setErr(errBuf, errCap, code <= 0 ? "云端网络超时" : "云端识别返回错误");
+        setErr(errBuf, errCap, code <= 0 ? "雲端網絡逾時" : "雲端識別返回錯誤");
         return false;
     }
 
@@ -244,7 +244,7 @@ bool cloudRecognizePcm(const uint8_t* pcm, size_t pcmBytes,
 
     if (!okFlag || !outResult.scientificName[0]) {
         Serial.printf("cloud: invalid response body: %s\n", body.c_str());
-        setErr(errBuf, errCap, "云端返回格式异常");
+        setErr(errBuf, errCap, "雲端返回格式異常");
         return false;
     }
     if (!outEntry.zh[0]) {

@@ -179,7 +179,7 @@ void radarUiDraw(const RadarState& state) {
         cornerRight(236, 220, 2, R_TEXT, confidence);
     }
     if (!s_canvas) {
-        uiDrawText(24, 108, 1, R_TEXT, R_BG, "雷达缓冲区不足");
+        uiDrawText(24, 108, 1, R_TEXT, R_BG, "雷達緩衝區不足");
         return;
     }
 

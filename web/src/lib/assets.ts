@@ -1,12 +1,15 @@
 import { base } from '$app/paths';
 
-const STICKER_ROOT =
-	'https://cdn.jsdelivr.net/gh/alchaincyf/huashu-bird-sticker@fb4463b12e2d93c7dfc4335a1fc92203fb9173df';
+const STICKER_SNAPSHOT = 'fb4463b12e2d93c7dfc4335a1fc92203fb9173df';
+const STICKER_ROOT = `https://cdn.jsdelivr.net/gh/alchaincyf/huashu-bird-sticker@${STICKER_SNAPSHOT}`;
+const RAW_ROOT = `https://raw.githubusercontent.com/alchaincyf/huashu-bird-sticker/${STICKER_SNAPSHOT}`;
 const CHUNK = 2048;
 
 type StickerRow = {
 	scientificName?: string;
 	scientific?: string;
+	en?: string;
+	zh?: string;
 	file?: string;
 	path?: string;
 	sticker?: string;
@@ -15,9 +18,14 @@ type StickerRow = {
 type SpeciesRow = {
 	scientificName?: string;
 	scientific?: string;
-	zh?: string;
+	zh?: string | { pinyin?: string };
 	zhHans?: string;
 	authority?: string;
+	names?: {
+		en?: string;
+		'zh-Hant'?: string;
+		'zh-Hans'?: string;
+	};
 };
 
 export type AssetProgress = (message: string) => void;
@@ -39,18 +47,31 @@ function safeName(scientific: string): string {
 	return scientific.replace(/[^A-Za-z0-9_.-]+/g, '_');
 }
 
+async function fetchJson<T>(url: string, label: string): Promise<T> {
+	const response = await fetch(url);
+	if (!response.ok) {
+		throw new Error(`${label}下載失敗（HTTP ${response.status}）`);
+	}
+	const text = await response.text();
+	try {
+		return JSON.parse(text) as T;
+	} catch {
+		throw new Error(`${label}格式錯誤（非有效 JSON）`);
+	}
+}
+
 async function readLine(reader: ReadableStreamDefaultReader<Uint8Array>, timeoutMs: number): Promise<string> {
 	const decoder = new TextDecoder();
 	let text = '';
 	const deadline = Date.now() + timeoutMs;
 	while (!text.includes('\n')) {
 		const remaining = deadline - Date.now();
-		if (remaining <= 0) throw new Error('开发板没有回应');
+		if (remaining <= 0) throw new Error('開發板沒有回應');
 		const result = await Promise.race([
 			reader.read(),
-			new Promise<never>((_, reject) => setTimeout(() => reject(new Error('开发板没有回应')), remaining))
+			new Promise<never>((_, reject) => setTimeout(() => reject(new Error('開發板沒有回應')), remaining))
 		]);
-		if (result.done) throw new Error('串口已关闭');
+		if (result.done) throw new Error('串列埠已關閉');
 		text += decoder.decode(result.value, { stream: true });
 	}
 	return text.slice(0, text.indexOf('\n')).replace(/\r$/, '');
@@ -61,13 +82,14 @@ async function sendFile(
 	writer: WritableStreamDefaultWriter<Uint8Array>,
 	name: string,
 	data: Uint8Array,
-	onProgress: AssetProgress
+	onProgress: AssetProgress,
+	label?: string
 ): Promise<void> {
 	const encoder = new TextEncoder();
 	const fileCrc = crc32(data);
 	await writer.write(encoder.encode(`FONT_BEGIN ${name} ${data.length} ${hex8(fileCrc)}\n`));
 	const ready = await readLine(reader, 15000);
-	if (!ready.startsWith('FONT_READY')) throw new Error(ready || '开发板拒绝了这个文件');
+	if (!ready.startsWith('FONT_READY')) throw new Error(ready || '開發板拒絕了這個檔案');
 	let offset = 0;
 	while (offset < data.length) {
 		const chunk = data.subarray(offset, Math.min(offset + CHUNK, data.length));
@@ -75,13 +97,13 @@ async function sendFile(
 		await writer.write(encoder.encode(`${hex8(crc32(chunk))}\n`));
 		const ack = await readLine(reader, 15000);
 		if (ack.startsWith('FONT_RETRY')) continue;
-		if (!ack.startsWith('FONT_ACK')) throw new Error(ack || '写入中断');
+		if (!ack.startsWith('FONT_ACK')) throw new Error(ack || '寫入中斷');
 		offset += chunk.length;
-		onProgress(`${name} ${Math.round((offset / data.length) * 100)}%`);
+		onProgress(`${label ?? name} ${Math.round((offset / data.length) * 100)}%`);
 	}
 	await writer.write(encoder.encode('FONT_END\n'));
 	const done = await readLine(reader, 15000);
-	if (!done.startsWith('FONT_DONE')) throw new Error(done || '文件没有写完');
+	if (!done.startsWith('FONT_DONE')) throw new Error(done || '檔案未寫入完成');
 }
 
 function rgb565(image: ImageData): Uint8Array {
@@ -103,13 +125,13 @@ function rgb565(image: ImageData): Uint8Array {
 
 async function stickerBytes(url: string): Promise<Uint8Array> {
 	const response = await fetch(url);
-	if (!response.ok) throw new Error(`贴纸下载失败 ${response.status}`);
+	if (!response.ok) throw new Error(`貼紙下載失敗 ${response.status}`);
 	const bitmap = await createImageBitmap(await response.blob());
 	const canvas = document.createElement('canvas');
 	canvas.width = 224;
 	canvas.height = 224;
 	const context = canvas.getContext('2d');
-	if (!context) throw new Error('无法转换贴纸');
+	if (!context) throw new Error('無法轉換貼紙');
 	context.fillStyle = '#000';
 	context.fillRect(0, 0, 224, 224);
 	const scale = Math.min(224 / bitmap.width, 224 / bitmap.height);
@@ -119,38 +141,62 @@ async function stickerBytes(url: string): Promise<Uint8Array> {
 	return rgb565(context.getImageData(0, 0, 224, 224));
 }
 
-function metaText(scientific: string, index: number, mapVersion: string, stickerCrc: string, zh: string, authority: string): Uint8Array {
+function metaText(
+	scientific: string,
+	index: number,
+	mapVersion: string,
+	stickerCrc: string,
+	zh: string,
+	en: string,
+	authority: string
+): Uint8Array {
 	const body = [
 		'formatVersion=1',
 		`mapVersion=${mapVersion}`,
 		`speciesIndex=${index}`,
 		`stickerCrc=${stickerCrc}`,
 		`scientific=${scientific}`,
+		`matchScientific=${scientific}`,
 		`zh=${zh || scientific}`,
-		`en=${scientific}`,
+		`en=${en || scientific}`,
 		`authority=${authority || 'unknown'}`,
-		'length=暂无资料',
-		'mass=暂无资料',
-		'months=暂无资料',
-		'places=暂无资料',
-		'recordCutoff=暂无资料',
-		'recordBasis=暂无资料',
-		'stickerCredit=花叔鸟类贴纸',
-		'dataCredit=暂无资料',
-		'sourceCredit=暂无资料'
+		'length=暫無資料',
+		'mass=暫無資料',
+		'months=暫無資料',
+		'places=暫無資料',
+		'recordCutoff=暫無資料',
+		'recordBasis=暫無資料',
+		'stickerCredit=花叔鳥類貼紙',
+		'dataCredit=暫無資料',
+		'sourceCredit=暫無資料'
 	].join('\n');
 	return new TextEncoder().encode(body + '\n');
 }
 
+function cleanTraditionalName(name: string): string {
+	return name.replace(/\(共鳥\)/g, '䳍').replace(/〔[^〕]*〕/g, '').trim();
+}
+
+function pickTraditionalName(info: SpeciesRow | undefined, row: StickerRow, scientific: string): string {
+	const hant = info?.names?.['zh-Hant']?.trim();
+	if (hant) return cleanTraditionalName(hant);
+	const hans = info?.names?.['zh-Hans']?.trim();
+	if (hans) return hans;
+	if (typeof info?.zh === 'string' && info.zh.trim()) return info.zh.trim();
+	if (info?.zhHans?.trim()) return info.zhHans.trim();
+	if (row.zh?.trim()) return row.zh.trim();
+	return scientific;
+}
+
 export async function writeCardAssets(onProgress: AssetProgress, signal: AbortSignal): Promise<void> {
-	if (!('serial' in navigator)) throw new Error('请使用 Chrome 或 Edge');
+	if (!('serial' in navigator)) throw new Error('請使用 Chrome 或 Edge 瀏覽器');
 	const port = await navigator.serial.requestPort({ filters: [{ usbVendorId: 0x303a }] });
 	await port.open({ baudRate: 115200 });
 	await port.setSignals({ dataTerminalReady: false, requestToSend: false });
 	const reader = port.readable!.getReader();
 	const writer = port.writable!.getWriter();
 	try {
-		onProgress('等待开发板启动');
+		onProgress('等待開發板啟動…');
 		const deadline = Date.now() + 20000;
 		let sawReady = false;
 		try {
@@ -164,9 +210,9 @@ export async function writeCardAssets(onProgress: AssetProgress, signal: AbortSi
 			}
 		} catch (error) {
 			if (error instanceof Error && error.message === '已取消') throw error;
-			throw new Error('开发板没有启动。拔掉 USB，按电源键开机，再试一次');
+			throw new Error('開發板沒有啟動。請拔掉 USB，按電源鍵開機，再試一次');
 		}
-		if (!sawReady) throw new Error('开发板没有启动。拔掉 USB，按电源键开机，再试一次');
+		if (!sawReady) throw new Error('開發板沒有啟動。請拔掉 USB，按電源鍵開機，再試一次');
 		await writer.write(new TextEncoder().encode('PERCH_ASSET\n'));
 		let entered = '';
 		while (!entered.includes('FONT_RECEIVER_READY')) {
@@ -176,17 +222,23 @@ export async function writeCardAssets(onProgress: AssetProgress, signal: AbortSi
 
 		for (const filename of ['NotoSansSC.ttf', 'OFL.txt']) {
 			if (signal.aborted) throw new Error('已取消');
-			onProgress(`下载 ${filename}`);
+			onProgress(`正在下載 ${filename}…`);
 			const response = await fetch(`${base}/assets/fonts/${filename}`);
-			if (!response.ok) throw new Error(`${filename} 下载失败`);
+			if (!response.ok) throw new Error(`${filename} 下載失敗（HTTP ${response.status}）`);
 			await sendFile(reader, writer, filename, new Uint8Array(await response.arrayBuffer()), onProgress);
 		}
 
-		const catalog = await fetch(`${STICKER_ROOT}/stickers.json`).then((response) => response.json());
-		const rows: StickerRow[] = Array.isArray(catalog) ? catalog : catalog.stickers ?? catalog.entries ?? [];
-		const speciesPayload = await fetch(`${STICKER_ROOT}/species.json`)
-			.then((response) => (response.ok ? response.json() : []))
-			.catch(() => []);
+		onProgress('正在下載貼紙清單與繁體鳥名資料…');
+		const catalog = await fetchJson<
+			StickerRow[] | { stickers?: StickerRow[]; entries?: StickerRow[] }
+		>(`${STICKER_ROOT}/data/stickers.json`, '貼紙清單');
+		const rows: StickerRow[] = Array.isArray(catalog)
+			? catalog
+			: catalog.stickers ?? catalog.entries ?? [];
+
+		const speciesPayload = await fetchJson<
+			SpeciesRow[] | { species?: SpeciesRow[]; entries?: SpeciesRow[] }
+		>(`${RAW_ROOT}/data/species.json`, '物種資料').catch(() => [] as SpeciesRow[]);
 		const speciesRows: SpeciesRow[] = Array.isArray(speciesPayload)
 			? speciesPayload
 			: speciesPayload.species ?? speciesPayload.entries ?? [];
@@ -195,11 +247,18 @@ export async function writeCardAssets(onProgress: AssetProgress, signal: AbortSi
 			const key = (row.scientificName ?? row.scientific ?? '').toLowerCase();
 			if (key) speciesByName.set(key, row);
 		}
-		const map = await fetch(`${base}/assets/species-map.json`).then((response) => response.json());
+
+		const map = await fetchJson<{
+			mapVersion: string;
+			entries?: Array<{ scientificName: string; speciesIndex: number }>;
+		}>(`${base}/assets/species-map.json`, '物種對照表');
 		const indexByName = new Map<string, number>();
-		for (const entry of map.entries ?? []) indexByName.set(String(entry.scientificName).toLowerCase(), entry.speciesIndex);
+		for (const entry of map.entries ?? []) {
+			indexByName.set(String(entry.scientificName).toLowerCase(), entry.speciesIndex);
+		}
 
 		let written = 0;
+		const total = rows.length;
 		for (const row of rows) {
 			if (signal.aborted) throw new Error('已取消');
 			const scientific = row.scientificName ?? row.scientific ?? '';
@@ -210,12 +269,15 @@ export async function writeCardAssets(onProgress: AssetProgress, signal: AbortSi
 			try {
 				pixels = await stickerBytes(`${STICKER_ROOT}/${file.replace(/^\//, '')}`);
 			} catch (error) {
-				onProgress(`${scientific} 跳过：${error instanceof Error ? error.message : '失败'}`);
+				onProgress(`[${written}/${total}] ${scientific} 跳過：${error instanceof Error ? error.message : '失敗'}`);
 				continue;
 			}
 			const info = speciesByName.get(scientific.toLowerCase());
 			const index = indexByName.get(scientific.toLowerCase()) ?? -1;
-			await sendFile(reader, writer, `birds/${directory}/sticker.rgb565`, pixels, onProgress);
+			const zhName = pickTraditionalName(info, row, scientific);
+			const enName = info?.names?.en?.trim() || row.en?.trim() || scientific;
+			const progressLabel = `[${written + 1}/${total}] ${zhName}`;
+			await sendFile(reader, writer, `birds/${directory}/sticker.rgb565`, pixels, onProgress, progressLabel);
 			await sendFile(
 				reader,
 				writer,
@@ -225,15 +287,17 @@ export async function writeCardAssets(onProgress: AssetProgress, signal: AbortSi
 					index,
 					map.mapVersion,
 					hex8(crc32(pixels)),
-					info?.zh ?? info?.zhHans ?? scientific,
+					zhName,
+					enName,
 					info?.authority ?? 'unknown'
 				),
-				onProgress
+				onProgress,
+				progressLabel
 			);
 			written += 1;
 		}
 		await writer.write(new TextEncoder().encode('ASSET_END\n'));
-		onProgress(`写入完成，共 ${written} 张贴纸。开发板将重启。`);
+		onProgress(`寫入完成，共 ${written} 張貼紙（繁體中文資料）。開發板即將重啟。`);
 	} finally {
 		try { reader.releaseLock(); } catch { /* already released */ }
 		try { writer.releaseLock(); } catch { /* already released */ }

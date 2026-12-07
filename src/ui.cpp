@@ -121,18 +121,18 @@ static const char* fallbackText(const char* text) {
     if (chineseTextReady()) return text;
     struct Entry { const char* chinese; const char* english; };
     static const Entry entries[] = {
-        {"群鸟合唱", "ALL BIRDS"},
-        {"< 上一只", "< BIRD"},
+        {"群鳥合唱", "ALL BIRDS"},
+        {"< 上一隻", "< BIRD"},
         {"模式", "MODE"},
-        {"下一只 >", "BIRD >"},
-        {"长按减音", "hold vol-"},
-        {"长按暂停", "hold pause"},
-        {"长按恢复", "hold resume"},
-        {"长按增音", "hold vol+"},
-        {"已暂停 正在关机", "paused - powering off"},
-        {"已暂停", "paused"},
+        {"下一隻 >", "BIRD >"},
+        {"長按減音", "hold vol-"},
+        {"長按暫停", "hold pause"},
+        {"長按恢復", "hold resume"},
+        {"長按增音", "hold vol+"},
+        {"已暫停 正在關機", "paused - powering off"},
+        {"已暫停", "paused"},
         {"合唱", "chorus"},
-        {"独奏", "solo"},
+        {"獨奏", "solo"},
     };
     for (const auto& entry : entries) {
         if (strcmp(text, entry.chinese) == 0) return entry.english;
@@ -198,7 +198,7 @@ static void drawReadouts(bool force = false, bool flush = true) {
     if (pct > 999) pct = 999;
     char value[40];
     if (chineseTextReady()) {
-        snprintf(value, sizeof(value), "%d/%d  声    DSP  %d%%", syrinxActiveVoices(),
+        snprintf(value, sizeof(value), "%d/%d  聲    DSP  %d%%", syrinxActiveVoices(),
                  SYRINX_MAX_VOICES, pct);
     } else {
         snprintf(value, sizeof(value), "%d/%d  v dsp  %d%%", syrinxActiveVoices(),
@@ -235,7 +235,7 @@ static void drawHead() {
     // ---- the name ----------------------------------------------------------
     const bool all = chorusAllBirds();
     if (all) {
-        drawHeaderText(12, NAME_Y, 3, C_ACCENT, C_HEAD, "群鸟合唱");
+        drawHeaderText(12, NAME_Y, 3, C_ACCENT, C_HEAD, "群鳥合唱");
     } else if (chineseTextReady()) {
         const int species = chorusSpecies();
         const char* label = species >= 0 && species < SPECIES_ZH_COUNT
@@ -270,10 +270,10 @@ static void drawHead() {
 
     // ---- what it is doing --------------------------------------------------
     const char* state;
-    if (!chorusEnabled()) state = chineseTextReady() ? "已暂停" : "paused";
+    if (!chorusEnabled()) state = chineseTextReady() ? "已暫停" : "paused";
     else if (all) state = chineseTextReady() ? "合唱" : "chorus";
     else if (chorusMode() == MODE_CHORUS) state = chineseTextReady() ? "合唱" : "chorus";
-    else state = chineseTextReady() ? "独奏" : "solo";
+    else state = chineseTextReady() ? "獨奏" : "solo";
 
     snprintf(buf, sizeof(buf), "%d/%d  %s  %d", chorusSlot() + 1,
              chorusSlotCount(), state, chorusRosterSize());
@@ -303,9 +303,9 @@ static void fillBottomRect(int x, int y, int w, int h, uint16_t color) {
 static void drawBottomStrip() {
     if (chineseTextReady() && s_bottomPixels) {
         for (int i = 0; i < SCR_W * BAR_H; i++) s_bottomPixels[i] = C_BG;
-        static const char* top[3] = {"< 上一只", "模式", "下一只 >"};
+        static const char* top[3] = {"< 上一隻", "模式", "下一隻 >"};
         static const char* sub[3] = {
-            "长按减音", chorusEnabled() ? "长按暂停" : "长按恢复", "长按增音"
+            "長按減音", chorusEnabled() ? "長按暫停" : "長按恢復", "長按增音"
         };
         const int zw = SCR_W / 3;
         for (int i = 0; i < 3; i++) {
@@ -333,9 +333,9 @@ static void drawBottomStrip() {
 
     displayGfx().fillRect(0, BAR_Y, SCR_W, SCR_H - BAR_Y, C_BG);
 
-    static const char* top[3] = {"< 上一只", "模式", "下一只 >"};
+    static const char* top[3] = {"< 上一隻", "模式", "下一隻 >"};
     static const char* sub[3] = {
-        "长按减音", chorusEnabled() ? "长按暂停" : "长按恢复", "长按增音"
+        "長按減音", chorusEnabled() ? "長按暫停" : "長按恢復", "長按增音"
     };
     const int zw = SCR_W / 3;
     for (int i = 0; i < 3; i++) {
