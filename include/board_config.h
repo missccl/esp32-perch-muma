@@ -42,7 +42,8 @@ constexpr int8_t SD_MOSI = 18;
 constexpr int8_t SD_MISO = 21;
 constexpr int8_t SD_CS = 13;
 
-// Side keys: BOOT is GPIO0. The other side key is the hardware power latch
-// and is not a GPIO. The touch screen is the second click.
+// Side keys: BOOT is GPIO0. GPIO3 holds the SpotPear battery power latch / rail on.
+// The touch screen is the second click.
 constexpr int8_t PIN_BOOT = 0;
+constexpr int8_t POWER_HOLD = 3;
 }
