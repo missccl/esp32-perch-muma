@@ -1,15 +1,19 @@
 #include "display.h"
 
 #include <Arduino.h>
+#include <driver/ledc.h>
 #include <esp_heap_caps.h>
 #include <math.h>
 #include <stdlib.h>
 
 #include "board_config.h"
 
+// Arduino_ESP32SPI takes Arduino's bus index on ESP32-S3: FSPI (0) = SPI2,
+// HSPI (1) = SPI3. Passing ESP-IDF's SPI3_HOST (2) indexes past the 2-entry
+// _spi_bus_array and crashes before the ST7789 is initialized.
 static Arduino_ESP32SPI s_bus(
     board::LCD_DC, board::LCD_CS, board::LCD_SCLK, board::LCD_MOSI,
-    GFX_NOT_DEFINED, SPI3_HOST, false);
+    GFX_NOT_DEFINED, HSPI, false);
 static Arduino_ST7789 s_gfx(
     &s_bus, board::LCD_RST, 0, true, board::LCD_WIDTH, board::LCD_HEIGHT);
 
@@ -122,26 +126,51 @@ void PsramCanvas::drawWedgeLine(int32_t x0, int32_t y0, int32_t x1, int32_t y1,
     drawSpot((int32_t)lroundf(fx1), (int32_t)lroundf(fy1), r1, color);
 }
 
-static constexpr uint8_t BACKLIGHT_BITS = 10;
+static constexpr ledc_mode_t BACKLIGHT_MODE = LEDC_LOW_SPEED_MODE;
+static constexpr ledc_timer_t BACKLIGHT_TIMER = LEDC_TIMER_0;
+static constexpr ledc_channel_t BACKLIGHT_CHANNEL = LEDC_CHANNEL_0;
+static constexpr ledc_timer_bit_t BACKLIGHT_BITS = LEDC_TIMER_10_BIT;
 static constexpr uint32_t BACKLIGHT_HZ = 25000;
 static constexpr uint32_t BACKLIGHT_FULL = (1u << BACKLIGHT_BITS) - 1;
 
 static void setBacklightDuty(uint32_t duty) {
     if (duty > BACKLIGHT_FULL) duty = BACKLIGHT_FULL;
-    ledcWrite(board::LCD_BL, duty);
+    ledc_set_duty(BACKLIGHT_MODE, BACKLIGHT_CHANNEL, duty);
+    ledc_update_duty(BACKLIGHT_MODE, BACKLIGHT_CHANNEL);
 }
 
 static void backlightBegin() {
-    ledcAttach(board::LCD_BL, BACKLIGHT_HZ, BACKLIGHT_BITS);
-    ledcOutputInvert(board::LCD_BL, board::LCD_BL_ACTIVE_LOW);
-    setBacklightDuty(BACKLIGHT_FULL);
+    // Match SpotPear's xiaozhi PwmBacklight directly via ESP-IDF LEDC so
+    // output_invert is applied atomically and duty=1023 keeps a true 25 kHz PWM
+    // instead of Arduino ledcWrite's 1023->1024 steady-DC promotion.
+    ledc_timer_config_t timer = {};
+    timer.speed_mode = BACKLIGHT_MODE;
+    timer.duty_resolution = BACKLIGHT_BITS;
+    timer.timer_num = BACKLIGHT_TIMER;
+    timer.freq_hz = BACKLIGHT_HZ;
+    timer.clk_cfg = LEDC_AUTO_CLK;
+    ledc_timer_config(&timer);
+
+    ledc_channel_config_t channel = {};
+    channel.gpio_num = board::LCD_BL;
+    channel.speed_mode = BACKLIGHT_MODE;
+    channel.channel = BACKLIGHT_CHANNEL;
+    channel.intr_type = LEDC_INTR_DISABLE;
+    channel.timer_sel = BACKLIGHT_TIMER;
+    channel.duty = BACKLIGHT_FULL;
+    channel.hpoint = 0;
+    channel.flags.output_invert = board::LCD_BL_ACTIVE_LOW ? 1 : 0;
+    ledc_channel_config(&channel);
 }
 
 bool boardDisplayBegin() {
     backlightBegin();
     if (!s_gfx.begin(40000000)) return false;
     // SpotPear ST7789 panel tweak shipped with their 1.54 firmware.
+    // Arduino_ESP32SPI::writeC8D8 does not toggle CS, so bracket with beginWrite/endWrite.
+    s_bus.beginWrite();
     s_bus.writeC8D8(0xBB, 0x38);
+    s_bus.endWrite();
     s_gfx.fillScreen(RGB565_WHITE);
     s_gfx.setTextColor(RGB565_BLACK, RGB565_WHITE);
     s_gfx.setTextSize(3);
