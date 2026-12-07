@@ -1,38 +1,30 @@
----
-title: Perch BirdNET Cloud
-emoji: 🐦
-colorFrom: blue
-colorTo: green
-sdk: docker
-app_port: 7860
----
-
 # Perch BirdNET Cloud Server (Zero Indoor PC Mode)
 
-Host BirdNET v2.4 in the cloud for free so your **SpotPear ESP32-S3-AI-1.54-MUMA** can identify birds directly over your garden Wi-Fi without keeping any home PC or Raspberry Pi running.
+Host BirdNET v2.4 in the cloud for **free** (no Docker paid plan, no credit card) so your **SpotPear ESP32-S3-AI-1.54-MUMA** can identify birds directly over your garden Wi-Fi without keeping any home PC or Raspberry Pi running.
 
-## Option A: Free Hosting on Hugging Face Spaces (GitHub Login, No Credit Card)
+## Option A: Free Hosting on Hugging Face Spaces (Gradio SDK — Free, GitHub Login)
+
+> **Note:** On Hugging Face Spaces, **Docker** requires a paid plan, whereas **Gradio** is **100% free** (2 vCPU, 16 GB RAM). `app.py` runs directly inside a free Gradio Space on port `7860` and exposes `/health`, `/api/recognize`, and `/api/sticker/...` for the ESP32!
 
 1. Go to [huggingface.co/new-space](https://huggingface.co/new-space) and sign in with your **GitHub** account.
 2. Create a Space:
    - **Space name:** e.g. `perch-birdnet`
-   - **SDK:** **Docker** → **Blank**
+   - **Space SDK:** **Gradio** → **Blank** *(the free option — do NOT pick Docker!)*
    - **Hardware:** **CPU basic · 2 vCPU · 16 GB RAM · Free**
-   - **Visibility:** Public (required so the ESP32 can reach the Space directly over HTTPS without Hugging Face login cookies).
-3. Upload all 5 files from this folder (`cloud/huggingface-space/`) into the Space root:
-   - `README.md`
-   - `Dockerfile`
-   - `requirements.txt`
+   - **Visibility:** **Public** (required so the ESP32 can reach the Space directly over HTTPS without Hugging Face login cookies).
+3. Open your new Space's **Files** tab → **Contribute** → **Upload files**, and upload these **4 files** from `cloud/huggingface-space/` into the Space root *(keep Hugging Face's auto-generated `README.md` so its `sdk: gradio` header stays intact!)*:
    - `app.py`
+   - `requirements.txt`
+   - `packages.txt`
    - `species-map.json`
-4. Wait ~2–3 minutes for Docker to build (it pre-downloads the 51.7 MB BirdNET v2.4 model).
+4. Click **Commit changes to main** and wait ~2–3 minutes for the Space to finish building (`Running`).
 5. Your permanent HTTPS URL is:
    ```text
    https://<your-hf-username>-perch-birdnet.hf.space
    ```
    Open `https://<your-hf-username>-perch-birdnet.hf.space/health` in your browser — you should see `{"status":"ok", ...}`.
 
-## Option B: Google Cloud Run (GCP Always-Free Tier)
+## Option B: Google Cloud Run (GCP Always-Free Tier, Docker)
 
 ```bash
 cd cloud/huggingface-space
