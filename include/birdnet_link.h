@@ -17,6 +17,7 @@ struct LinkResult {
 };
 
 void linkInit();
+void linkReconnectWifi();
 void linkService();
 bool linkSendPcm(const uint8_t* data, size_t length, void (*onProgress)() = nullptr);
 void linkPoll();

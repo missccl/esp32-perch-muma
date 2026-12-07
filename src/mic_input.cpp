@@ -2,90 +2,19 @@
 
 #include <Arduino.h>
 #include <ESP_I2S.h>
-#include <Wire.h>
 #include <esp_heap_caps.h>
+#include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "audio.h"
 #include "board_config.h"
 
-#define ES7210_ADDR 0x40
-#define GAIN_33DB 10
-#define WARMUP_MS 100
+#define WARMUP_MS 150
 
 static I2SClass s_rx(I2S_NUM_1);
 static uint8_t* s_window = nullptr;
 static int16_t s_raw[2048];
-
-static bool regWrite(uint8_t reg, uint8_t value) {
-    Wire.beginTransmission(ES7210_ADDR);
-    Wire.write(reg);
-    Wire.write(value);
-    return Wire.endTransmission() == 0;
-}
-
-static bool regRead(uint8_t reg, uint8_t& value) {
-    Wire.beginTransmission(ES7210_ADDR);
-    Wire.write(reg);
-    if (Wire.endTransmission(false) != 0) return false;
-    if (Wire.requestFrom(ES7210_ADDR, (size_t)1) != 1 || !Wire.available()) return false;
-    value = Wire.read();
-    return true;
-}
-
-static bool es7210Start() {
-    bool ok = true;
-    ok &= regWrite(0x00, 0xff);
-    ok &= regWrite(0x00, 0x32);
-    ok &= regWrite(0x09, 0x30);
-    ok &= regWrite(0x0a, 0x30);
-    ok &= regWrite(0x23, 0x2a);
-    ok &= regWrite(0x22, 0x0a);
-    ok &= regWrite(0x21, 0x2a);
-    ok &= regWrite(0x20, 0x0a);
-    ok &= regWrite(0x11, 0x60);
-    ok &= regWrite(0x12, 0x00);
-    ok &= regWrite(0x40, 0xc3);
-    ok &= regWrite(0x41, 0x70);
-    ok &= regWrite(0x42, 0x70);
-    ok &= regWrite(0x43, GAIN_33DB | 0x10);
-    ok &= regWrite(0x44, GAIN_33DB | 0x10);
-    ok &= regWrite(0x45, GAIN_33DB | 0x10);
-    ok &= regWrite(0x46, GAIN_33DB | 0x10);
-    ok &= regWrite(0x47, 0x08);
-    ok &= regWrite(0x48, 0x08);
-    ok &= regWrite(0x49, 0x08);
-    ok &= regWrite(0x4a, 0x08);
-    ok &= regWrite(0x07, 0x20);
-    ok &= regWrite(0x02, 0x81);
-    ok &= regWrite(0x04, 0x01);
-    ok &= regWrite(0x05, 0x00);
-    ok &= regWrite(0x06, 0x04);
-    ok &= regWrite(0x4b, 0x0f);
-    ok &= regWrite(0x4c, 0x0f);
-    ok &= regWrite(0x00, 0x71);
-    ok &= regWrite(0x00, 0x41);
-#if LYREBIRD_MIC_TEST
-    const uint8_t registers[] = {0x00, 0x01, 0x02, 0x04, 0x05, 0x06,
-                                 0x07, 0x11, 0x12, 0x40, 0x47, 0x4b, 0x4c};
-    for (uint8_t reg : registers) {
-        uint8_t value;
-        if (regRead(reg, value)) Serial.printf("mic: reg %02x=%02x\n", reg, value);
-    }
-#endif
-    return ok;
-}
-
-static void es7210Stop() {
-    regWrite(0x47, 0xff);
-    regWrite(0x48, 0xff);
-    regWrite(0x49, 0xff);
-    regWrite(0x4a, 0xff);
-    regWrite(0x4b, 0xff);
-    regWrite(0x4c, 0xff);
-    regWrite(0x01, 0x7f);
-    regWrite(0x06, 0x07);
-}
 
 uint8_t* micWindowBuffer() {
     if (s_window == nullptr) {
@@ -104,23 +33,28 @@ size_t micRecordWindow(uint32_t sampleRate, uint32_t ms, uint8_t* out, size_t ca
     if (window == nullptr) return 0;
 
     size_t produced = 0;
+    int32_t peak = 0;
+    double sumSq = 0.0;
+    int64_t sumVal = 0;
+
+    // Stop 22.05 kHz TX bus and mute speaker before switching shared ES8311 clocks to 48 kHz.
     audioEnterSafeSilence();
     s_rx.setPins(board::I2S_BCLK, board::I2S_LRCK, -1, board::I2S_DIN, board::I2S_MCLK);
     s_rx.setTimeout(1000);
     if (!s_rx.begin(I2S_MODE_STD, sampleRate, I2S_DATA_BIT_WIDTH_16BIT,
-                    I2S_SLOT_MODE_MONO)) {
+                    I2S_SLOT_MODE_MONO, I2S_STD_SLOT_LEFT)) {
         Serial.println("mic: I2S RX init failed");
         goto finish;
     }
-    if (!es7210Start()) {
-        Serial.println("mic: ES7210 init failed");
+    if (!audioConfigureCodecForMic(sampleRate)) {
+        Serial.println("mic: ES8311 mic config failed");
         goto finish;
     }
 
     {
         const size_t totalFrames = expected / sizeof(int16_t);
         const size_t warmupFrames = sampleRate * WARMUP_MS / 1000;
-        const uint32_t deadline = millis() + 5000;
+        const uint32_t deadline = millis() + ms + 3000;
         size_t capturedFrames = 0;
         size_t discardedFrames = 0;
         while (capturedFrames < totalFrames) {
@@ -143,6 +77,10 @@ size_t micRecordWindow(uint32_t sampleRate, uint32_t ms, uint8_t* out, size_t ca
                     continue;
                 }
                 memcpy(window + capturedFrames * sizeof(int16_t), &sample, sizeof(sample));
+                const int32_t absVal = abs((int32_t)sample);
+                if (absVal > peak) peak = absVal;
+                sumVal += sample;
+                sumSq += (double)sample * (double)sample;
                 capturedFrames++;
             }
         }
@@ -151,15 +89,48 @@ size_t micRecordWindow(uint32_t sampleRate, uint32_t ms, uint8_t* out, size_t ca
 
 finish:
     s_rx.end();
-    es7210Stop();
     if (!audioRestorePlayback()) {
         Serial.println("mic: playback restore failed");
         return 0;
     }
     if (produced != 0) {
         if (out != window) memcpy(out, window, produced);
-        Serial.printf("mic: captured %u bytes at %lu Hz\n",
-                      (unsigned)produced, (unsigned long)sampleRate);
+        const size_t samples = produced / sizeof(int16_t);
+        const int32_t rms = (int32_t)lround(sqrt(sumSq / (double)samples));
+        const int32_t dc = (int32_t)(sumVal / (int64_t)samples);
+        Serial.printf("mic: ES8311 captured %u bytes at %lu Hz peak=%ld rms=%ld dc=%ld\n",
+                      (unsigned)produced, (unsigned long)sampleRate,
+                      (long)peak, (long)rms, (long)dc);
     }
     return produced;
+}
+
+bool micRunSelfTest() {
+    Serial.println("MIC_TEST_BEGIN");
+    uint8_t* window = micWindowBuffer();
+    if (!window) {
+        Serial.println("MIC_TEST_ERROR no_psram_buffer");
+        return false;
+    }
+    const size_t bytes = micRecordWindow(MIC_SAMPLE_RATE, 1000, window, MIC_WINDOW_BYTES, nullptr);
+    if (bytes == 0) {
+        Serial.println("MIC_TEST_ERROR capture_failed");
+        return false;
+    }
+    const int16_t* samples = (const int16_t*)window;
+    const size_t count = bytes / sizeof(int16_t);
+    int32_t peak = 0;
+    int64_t sum = 0;
+    double sumSq = 0.0;
+    for (size_t i = 0; i < count; i++) {
+        const int32_t v = samples[i];
+        if (abs(v) > peak) peak = abs(v);
+        sum += v;
+        sumSq += (double)v * (double)v;
+    }
+    const int32_t rms = (int32_t)lround(sqrt(sumSq / (double)count));
+    const int32_t dc = (int32_t)(sum / (int64_t)count);
+    Serial.printf("MIC_TEST_DONE ok=1 samples=%u peak=%ld rms=%ld dc=%ld\n",
+                  (unsigned)count, (long)peak, (long)rms, (long)dc);
+    return true;
 }

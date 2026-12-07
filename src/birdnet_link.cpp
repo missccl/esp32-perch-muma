@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "bird_cache.h"
+#include "wifi_portal.h"
 
 namespace {
 constexpr uint8_t PROTOCOL_VERSION = 1;
@@ -374,17 +375,27 @@ void handleCacheQuery(const Frame& frame) {
 }
 }
 
-void linkInit() {
-    cacheInit();
-    resetTransaction();
-    s_resultReady = false;
+void linkReconnectWifi() {
+    s_mdnsStarted = false;
     WiFi.mode(WIFI_STA);
     WiFi.setAutoReconnect(true);
-    if (strlen(PERCH_WIFI_SSID)) {
+    char ssid[36] = {0};
+    char pass[68] = {0};
+    if (wifiConfigLoad(ssid, sizeof(ssid), pass, sizeof(pass))) {
+        WiFi.begin(ssid, pass);
+        Serial.printf("link: connecting to saved WiFi ssid=%s\n", ssid);
+    } else if (strlen(PERCH_WIFI_SSID)) {
         WiFi.begin(PERCH_WIFI_SSID, PERCH_WIFI_PASSWORD);
     } else {
         WiFi.begin();
     }
+}
+
+void linkInit() {
+    cacheInit();
+    resetTransaction();
+    s_resultReady = false;
+    linkReconnectWifi();
     s_server.begin();
     Serial.println("link: joining router LAN as perch.local:8765");
 }

@@ -52,9 +52,15 @@ static bool startPlaybackBus() {
                        I2S_SLOT_MODE_STEREO, I2S_STD_SLOT_BOTH);
 }
 
+static bool ensureCodecHandle() {
+    if (!s_codec) {
+        s_codec = es8311_create(0, ES8311_ADDRRES_0);
+    }
+    return s_codec != nullptr;
+}
+
 static bool codecInit() {
-    s_codec = es8311_create(0, ES8311_ADDRRES_0);
-    if (!s_codec) return false;
+    if (!ensureCodecHandle()) return false;
 
     const es8311_clock_config_t clock = {
         .mclk_inverted = false,
@@ -69,6 +75,26 @@ static bool codecInit() {
     if (es8311_microphone_config(s_codec, false) != ESP_OK) return false;
     if (es8311_voice_volume_set(s_codec, CODEC_VOLUME, nullptr) != ESP_OK) return false;
     return es8311_voice_mute(s_codec, true) == ESP_OK;
+}
+
+bool audioConfigureCodecForMic(uint32_t sampleRate) {
+    if (!ensureCodecHandle()) return false;
+
+    const es8311_clock_config_t clock = {
+        .mclk_inverted = false,
+        .sclk_inverted = false,
+        .mclk_from_mclk_pin = true,
+        .mclk_frequency = (int)(sampleRate * 256),
+        .sample_frequency = (int)sampleRate,
+    };
+    if (es8311_init(s_codec, &clock, ES8311_RESOLUTION_16, ES8311_RESOLUTION_16) != ESP_OK) {
+        return false;
+    }
+    if (es8311_microphone_config(s_codec, false) != ESP_OK) return false;
+    if (es8311_microphone_gain_set(s_codec, ES8311_MIC_GAIN_30DB) != ESP_OK) return false;
+    if (es8311_voice_mute(s_codec, true) != ESP_OK) return false;
+    digitalWrite(board::PA_CTRL, LOW);
+    return true;
 }
 
 static void audioTask(void*) {
@@ -177,12 +203,13 @@ void audioEnterSafeSilence() {
 
 bool audioRestorePlayback() {
     if (s_ready) return true;
-    if (!s_codec && !codecInit()) {
-        audioFault("restore ES8311 init failed");
-        return false;
-    }
     if (!startPlaybackBus()) {
         audioFault("restore I2S init failed");
+        return false;
+    }
+    if (!codecInit()) {
+        s_i2s.end();
+        audioFault("restore ES8311 init failed");
         return false;
     }
     s_ready = true;

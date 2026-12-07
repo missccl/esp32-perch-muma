@@ -9,7 +9,10 @@
 #include "board_config.h"
 #include "chinese_text.h"
 #include "display.h"
+#include "mic_input.h"
+#include "radar_ui.h"
 #include "sd_tools.h"
+#include "wifi_portal.h"
 
 SdFs s_sdfat;
 
@@ -176,7 +179,7 @@ void fontReceiverPoll() {
     while (Serial.available()) {
         const char c = (char)Serial.read();
         if (c != '\n') {
-            if (line.length() < 40) line += c;
+            if (line.length() < 256) line += c;
             continue;
         }
         line.trim();
@@ -192,6 +195,31 @@ void fontReceiverPoll() {
         } else if (line == "PERCH_SD_FORMAT") {
             line = "";
             sdToolsFormat();
+        } else if (line == "PERCH_MIC_TEST") {
+            line = "";
+            micRunSelfTest();
+        } else if (line == "PERCH_WIFI_GET") {
+            line = "";
+            wifiPortalPrintStatus();
+        } else if (line.startsWith("PERCH_WIFI_SET ")) {
+            char hexSsid[80] = {0};
+            char hexPass[144] = {0};
+            const int parsed = sscanf(line.c_str() + 15, "%79s %143s", hexSsid, hexPass);
+            line = "";
+            const bool wasPortal = wifiPortalIsActive();
+            if (parsed >= 1 && wifiPortalSetFromHex(hexSsid, parsed >= 2 ? hexPass : "-")) {
+                if (wasPortal) radarUiReset();
+            } else if (parsed < 1) {
+                Serial.println("WIFI_SET_ERROR usage");
+            }
+        } else if (line == "PERCH_WIFI_CLEAR") {
+            line = "";
+            wifiConfigClear();
+            wifiPortalStart();
+            Serial.println("WIFI_CLEAR_OK");
+        } else if (line == "PERCH_WIFI_PORTAL") {
+            line = "";
+            wifiPortalStart();
         } else if (line == "PERCH_REBOOT") {
             line = "";
             Serial.println("PERCH_REBOOTING");

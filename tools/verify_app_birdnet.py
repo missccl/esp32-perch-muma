@@ -44,22 +44,19 @@ for state in ("RADAR_IDLE", "RECORDING", "UPLOADING", "INFERRING", "RESULT", "SA
 for interface in ("appBirdnetSetup", "appBirdnetLoop", "appBirdnetButton"):
     require(interface in header, f"missing {interface}")
     require(interface in source, f"implementation lacks {interface}")
-require("app: manual record begin" in source and "app: manual record end" in source,
-        "boot and touch must explicitly start and stop manual DJI capture")
-require("app: manual record cancel" in source and "3000" in source,
-        "recordings shorter than 3 seconds must cancel before TX")
-require("30000" in source, "manual recording must stop automatically after 30 seconds")
-require("250" in source, "manual stop must pass through a visible TX preparation phase")
-require("linkSendPcm" not in source, "manual DJI mode must not upload the old board PCM window")
+require("micRecordWindow(" in source and "linkSendPcm(" in source,
+        "app must capture 3-second onboard ES8311 PCM window and upload via linkSendPcm")
+require("wifiPortalStart" in source and "wifiPortalIsActive" in source and "wifiPortalLoop" in source,
+        "app must launch and service the QR-code Wi-Fi portal when unconfigured")
 require("linkPoll" in source, "app must poll recognition results")
 require("linkService();" in body(source, "void appBirdnetLoop"),
         "main loop must service WiFi and mDNS even while idle")
 require("serviceRadar();" in body(source, "void appBirdnetLoop"),
         "main loop must share the same throttled radar service")
 require("120000" in source, "inference and resource transfer need an independent timeout")
-for token in ("s_window", "s_recordStarted", "startAttempt", "finishManualRecording", "linkAbort",
+for token in ("s_window", "s_recordStarted", "startAttempt", "captureAndUpload", "linkAbort",
               "宿主断开或识别超时", "资料获取失败", "TF 读写失败", "暂无该鸟合成音"):
-    require(token in source, f"manual/resilience path lacks {token}")
+    require(token in source, f"onboard/resilience path lacks {token}")
 require("RadarState state{radarPhase(s_state), s_window" in source,
         "radar must expose the current window counter")
 require("case RECORDING: return RadarPhase::REC;" in source,
@@ -72,7 +69,6 @@ button = body(source, "void appBirdnetButton")
 require("setState(RADAR_IDLE)" in button, "result button must return to radar without recording")
 require("radarUiReset" in button, "result-to-radar transition must clear old result text and credits")
 require("startAttempt" in button, "button must start a bounded attempt or abort/restart")
-require("finishManualRecording" in button, "second press must stop the current recording")
 
 setup = body(source, "void appBirdnetSetup")
 require("chorusSetEnabled(false)" in setup, "startup must not auto-play chorus")
