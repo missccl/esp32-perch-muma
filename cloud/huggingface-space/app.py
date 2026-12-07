@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import inspect
 import io
 import json
 import os
@@ -13,6 +14,11 @@ import threading
 import urllib.request
 import wave
 import zlib
+
+try:
+    import spaces  # Pre-installed on Hugging Face Gradio Spaces (ZeroGPU / CPU)
+except ImportError:
+    spaces = None
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
@@ -382,9 +388,44 @@ def _warmup_model() -> None:
         print(f"Perch BirdNET warmup error: {exc}", flush=True)
 
 
+def _register_zerogpu_if_needed() -> None:
+    if os.environ.get("SPACES_ZERO_GPU", "").lower() not in ("1", "true"):
+        return
+    if spaces is None:
+        return
+    import gradio as gr
+
+    @spaces.GPU(duration=5)
+    def _zerogpu_ping() -> str:
+        return "ok"
+
+    with gr.Blocks(title="Perch BirdNET Cloud") as demo:
+        btn = gr.Button("Ping")
+        out = gr.Textbox()
+        btn.click(_zerogpu_ping, outputs=out)
+
+    # ZeroGPU's startup check hooks Blocks.launch() to verify at least one
+    # @spaces.GPU handler is wired to Gradio; otherwise startup fails with
+    # "No @spaces.GPU function detected during startup". Launch once on
+    # loopback :7861 purely for registration, while uvicorn serves the real
+    # FastAPI endpoints on 0.0.0.0:7860 using BirdNET LiteRT on CPU (0 GPU quota).
+    launch_kwargs = dict(
+        prevent_thread_lock=True,
+        server_name="127.0.0.1",
+        server_port=7861,
+        quiet=True,
+        show_error=False,
+    )
+    if "ssr_mode" in inspect.signature(demo.launch).parameters:
+        launch_kwargs["ssr_mode"] = False
+    demo.launch(**launch_kwargs)
+    print("Perch BirdNET ZeroGPU startup registration complete", flush=True)
+
+
 if __name__ == "__main__":
     import uvicorn
 
+    _register_zerogpu_if_needed()
     # Pre-warm the 51.7 MB BirdNET model in the background so port 7860 starts
     # answering Hugging Face Spaces health checks immediately.
     threading.Thread(target=_warmup_model, daemon=True).start()
