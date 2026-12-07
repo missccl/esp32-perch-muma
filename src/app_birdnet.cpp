@@ -68,11 +68,11 @@ void drawResult(const LinkResult& result) {
     entry.speciesIndex = result.speciesIndex;
     const char* uiStatus = nullptr;
     if (result.speciesIndex < 0 || result.speciesIndex >= SPECIES_COUNT) {
-        uiStatus = "暂无该鸟合成音";
+        uiStatus = "暫無該鳥合成音";
     }
-    else if (result.cacheStatus == 4 || status == CACHE_SD_ERROR) uiStatus = "TF 读写失败 已降级";
-    else if (result.cacheStatus == 3) uiStatus = "资料获取失败 已降级";
-    else if (status != CACHE_HIT) uiStatus = "资料降级";
+    else if (result.cacheStatus == 4 || status == CACHE_SD_ERROR) uiStatus = "TF 讀寫失敗 已降級";
+    else if (result.cacheStatus == 3) uiStatus = "資料獲取失敗 已降級";
+    else if (status != CACHE_HIT) uiStatus = "資料降級";
     resultUiDraw(entry, result.confidence, uiStatus);
 }
 
@@ -136,9 +136,9 @@ void acceptCloudResult(const LinkResult& result, const CacheEntry& cloudEntry) {
 
     const char* uiStatus = nullptr;
     if (!playable) {
-        uiStatus = "暂无该鸟合成音";
+        uiStatus = "暫無該鳥合成音";
     } else if (!displayEntry.hasSticker) {
-        uiStatus = "云端识别（无贴纸）";
+        uiStatus = "雲端識別（無貼紙）";
     }
     setState(RESULT);
     resultUiDraw(displayEntry, result.confidence, uiStatus);
@@ -147,7 +147,7 @@ void acceptCloudResult(const LinkResult& result, const CacheEntry& cloudEntry) {
 void captureAndUpload() {
     uint8_t* window = micWindowBuffer();
     if (!window) {
-        s_errorDetail = "录音缓存分配失败";
+        s_errorDetail = "錄音快取分配失敗";
         setState(SAFE_SILENCE);
         return;
     }
@@ -159,7 +159,7 @@ void captureAndUpload() {
         MIC_SAMPLE_RATE, MIC_WINDOW_MS, window, MIC_WINDOW_BYTES, serviceRadar);
     if (bytes != MIC_WINDOW_BYTES) {
         linkLog("app: onboard ES8311 record failed");
-        s_errorDetail = "麦克风录音失败";
+        s_errorDetail = "咪高峰錄音失敗";
         setState(SAFE_SILENCE);
         return;
     }
@@ -177,7 +177,7 @@ void captureAndUpload() {
                               s_cloudError, sizeof(s_cloudError))) {
             acceptCloudResult(cloudResult, cloudEntry);
         } else {
-            s_errorDetail = s_cloudError[0] ? s_cloudError : "云端识别失败";
+            s_errorDetail = s_cloudError[0] ? s_cloudError : "雲端識別失敗";
             setState(SAFE_SILENCE);
             audioEnterSafeSilence();
         }
@@ -185,7 +185,7 @@ void captureAndUpload() {
     }
 
     if (!linkSendPcm(window, bytes, serviceRadar)) {
-        s_errorDetail = "未连接识别主机";
+        s_errorDetail = "未連接識別主機";
         setState(SAFE_SILENCE);
         audioEnterSafeSilence();
         return;
@@ -275,7 +275,7 @@ void appBirdnetLoop() {
         if (linkTakeResult(result)) {
             acceptResult(result);
         } else if (millis() - s_inferStarted >= 120000) {
-            s_errorDetail = "宿主断开或识别超时";
+            s_errorDetail = "宿主斷開或識別逾時";
             setState(SAFE_SILENCE);
             audioEnterSafeSilence();
         }

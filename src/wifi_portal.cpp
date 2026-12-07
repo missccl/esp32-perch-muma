@@ -129,11 +129,11 @@ void drawPortalScreen() {
 }
 
 const char PORTAL_HTML[] PROGMEM = R"HTML(<!doctype html>
-<html lang="zh-CN">
+<html lang="zh-Hant-HK">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Perch Wi-Fi Setup</title>
+<title>Perch Wi-Fi 配網</title>
 <style>
 body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#fafbfc;color:#10161f;margin:0;padding:20px;line-height:1.5}
 main{max-width:420px;margin:0 auto}
@@ -150,30 +150,30 @@ button.sec{background:#fff;color:#10161f;border-color:#b9c2ce;margin-left:8px}
 </head>
 <body>
 <main>
-<h1>Perch Wi-Fi 配网</h1>
-<p>选择或输入 2.4 GHz Wi-Fi 名称与密码，保存后设备将自动连接并记住此网络。</p>
-<div><button type="button" class="sec" style="margin-left:0" onclick="scan()">扫描附近 Wi-Fi</button></div>
+<h1>Perch Wi-Fi 配網</h1>
+<p>選擇或輸入 2.4 GHz Wi-Fi 名稱與密碼，儲存後裝置將自動連接並記住此網絡。</p>
+<div><button type="button" class="sec" style="margin-left:0" onclick="scan()">掃描附近 Wi-Fi</button></div>
 <div id="nets"></div>
 <form method="POST" action="/save">
-<label for="ssid">Wi-Fi 名称 (SSID, 仅支持 2.4 GHz)</label>
-<input id="ssid" name="ssid" required maxlength="32" autocomplete="off" placeholder="输入 Wi-Fi 名称">
-<label for="pass">Wi-Fi 密码 (开放网络可留空)</label>
-<input id="pass" name="pass" type="password" maxlength="64" autocomplete="off" placeholder="输入密码">
-<label for="server">云端 BirdNET 服务器 URL (可选，留空用局域网主机)</label>
-<input id="server" name="server" type="url" maxlength="160" autocomplete="off" placeholder="https://用户名-perch-birdnet.hf.space">
-<button type="submit">保存并连接</button>
+<label for="ssid">Wi-Fi 名稱 (SSID，僅支援 2.4 GHz)</label>
+<input id="ssid" name="ssid" required maxlength="32" autocomplete="off" placeholder="輸入 Wi-Fi 名稱">
+<label for="pass">Wi-Fi 密碼 (開放網絡可留空)</label>
+<input id="pass" name="pass" type="password" maxlength="64" autocomplete="off" placeholder="輸入密碼">
+<label for="server">雲端 BirdNET 伺服器 URL (可選，留空用區域網絡主機)</label>
+<input id="server" name="server" type="url" maxlength="160" autocomplete="off" placeholder="https://用戶名稱-perch-birdnet.hf.space">
+<button type="submit">儲存並連線</button>
 </form>
-<p class="hint">填写 Hugging Face Spaces / Cloud Run 地址后，无需室内电脑即可在花园直接识鸟。</p>
+<p class="hint">填寫 Hugging Face Spaces / Cloud Run 位址後，無需室內電腦即可在花園直接識鳥。</p>
 </main>
 <script>
 async function scan(){
   const box=document.getElementById('nets');
-  box.textContent='正在扫描 2.4 GHz 网络…';
+  box.textContent='正在掃描 2.4 GHz 網絡…';
   try{
     const r=await fetch('/scan');
     const list=await r.json();
     box.textContent='';
-    if(!list.length){box.textContent='未发现网络，请手动输入。';return;}
+    if(!list.length){box.textContent='未發現網絡，請手動輸入。';return;}
     for(const item of list){
       const b=document.createElement('button');
       b.type='button';b.className='net';
@@ -183,7 +183,7 @@ async function scan(){
       b.onclick=()=>{document.getElementById('ssid').value=item.ssid;document.getElementById('pass').focus();};
       box.appendChild(b);
     }
-  }catch(e){box.textContent='扫描失败，请手动输入 SSID。';}
+  }catch(e){box.textContent='掃描失敗，請手動輸入 SSID。';}
 }
 scan();
 </script>
@@ -231,7 +231,7 @@ void handleSave() {
     if (!ssid.length() || ssid.length() > 32 || pass.length() > 64 || server.length() > 160) {
         s_http.send(400, "text/html; charset=utf-8",
                     "<!doctype html><meta charset=utf-8><body style='font-family:sans-serif;padding:20px'>"
-                    "<h2>输入参数无效</h2><p><a href='/'>返回重试</a></p></body>");
+                    "<h2>輸入參數無效</h2><p><a href='/'>返回重試</a></p></body>");
         return;
     }
     wifiConfigSave(ssid.c_str(), pass.c_str());
@@ -242,8 +242,8 @@ void handleSave() {
     s_http.send(200, "text/html; charset=utf-8",
                 "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
                 "<body style='font-family:sans-serif;padding:24px;color:#10161f'>"
-                "<h2>已保存配置</h2>"
-                "<p>开发板正在关闭配网热点并连接到您的 Wi-Fi，请切回正常网络。</p></body>");
+                "<h2>已儲存設定</h2>"
+                "<p>開發板正在關閉配網熱點並連接至您的 Wi-Fi，請切回正常網絡。</p></body>");
     s_pendingExit = true;
     s_pendingExitAt = millis() + 700;
 }

@@ -439,7 +439,7 @@ int main() {
     }
     texts.clear();
     TextFitResult missingFit = resultUiText(12, 52, 224, 28, "", 2, 1, RGB565_WHITE);
-    expect(missingFit == TextFitResult::MISSING && hasText("暂无资料"), "missing metadata is visibly marked");
+    expect(missingFit == TextFitResult::MISSING && hasText("暫無資料"), "missing metadata is visibly marked");
     texts.clear();
     TextFitResult failedFit = resultUiText(12, 52, 224, 28, "FAIL", 2, 1, RGB565_WHITE);
     expect(failedFit == TextFitResult::FAILED && Serial.messages > 0,
@@ -451,20 +451,20 @@ int main() {
     entry.hasSticker = false;
     entry.speciesIndex = -1;
     resultUiDraw(entry, 0.88f);
-    expect(galaxyCalls == 0 && hasText("暂无合成音"), "unsupported synthesis has an explicit empty state");
-    expect(hasText("暂无贴纸"), "missing sticker has an explicit empty state");
+    expect(galaxyCalls == 0 && hasText("暫無合成音"), "unsupported synthesis has an explicit empty state");
+    expect(hasText("暫無貼紙"), "missing sticker has an explicit empty state");
 
     texts.clear();
     galaxyCalls = 0;
     entry.speciesIndex = 999999;
     resultUiDraw(entry, 0.91f);
-    expect(galaxyCalls == 0 && hasText("暂无合成音"),
+    expect(galaxyCalls == 0 && hasText("暫無合成音"),
            "out-of-range species must degrade instead of initializing a black animation panel");
 
     texts.clear();
     stickerReads = 0;
     stickerName.clear();
-    strcpy(entry.zh, "远东山雀");
+    strcpy(entry.zh, "遠東山雀");
     strcpy(entry.scientific, "Parus cinereus");
     strcpy(entry.matchScientific, "Parus minor");
     strcpy(entry.authority, "Vieillot, 1818");

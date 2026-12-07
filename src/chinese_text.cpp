@@ -193,7 +193,7 @@ void ensureGlyphCache() {
     s_cacheHeight = s_face->size->metrics.height >> 6;
     s_cacheBaseline = s_face->size->metrics.ascender >> 6;
     static const char characters[] =
-        "群鸟合唱音量声上一只模式下长按减暂停恢复增已正在关机独标题"
+        "群鳥合唱音量聲上一隻模式下長按減暫停恢復增已正在關機獨標題"
         "0123456789/%DSPv .<>-"
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
         ".,'()&";

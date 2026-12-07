@@ -206,10 +206,10 @@ int main() {
     bool foundDsp = false;
     int dspX = -1;
     for (size_t i = 0; i < s_texts.size(); i++) {
-        if (s_texts[i].find(" 声    DSP") != std::string::npos) {
+        if (s_texts[i].find(" 聲    DSP") != std::string::npos) {
             foundDsp = true;
             dspX = s_textX[i];
-            expect(s_texts[i].substr(s_texts[i].find("1/8")) == "1/8  声    DSP  5%",
+            expect(s_texts[i].substr(s_texts[i].find("1/8")) == "1/8  聲    DSP  5%",
                    "voice count and DSP percentage use exactly two half-width gaps");
         }
     }
@@ -240,7 +240,7 @@ int main() {
     drawHead();
     bool foundShortChineseName = false;
     for (size_t i = 0; i < s_texts.size(); i++) {
-        if (s_texts[i] == "远东山雀") {
+        if (s_texts[i] == "遠東山雀") {
             foundShortChineseName = true;
             expect(s_textSize[i] == 3, "a short Chinese bird name uses the large title size");
         }
@@ -249,19 +249,19 @@ int main() {
     }
     expect(foundShortChineseName, "the current species uses its mapped Chinese name");
 
-    s_species = 969;
+    s_species = 2279;
     s_texts.clear();
     s_textSize.clear();
     drawHead();
     bool foundLongChineseName = false;
     for (size_t i = 0; i < s_texts.size(); i++) {
-        if (s_texts[i] == "白腰朱顶雀 极北朱顶雀 小白腰朱顶雀") {
+        if (s_texts[i] == "安地列斯黑頂擬黃鸝") {
             foundLongChineseName = true;
-            expect(s_textSize[i] == 1,
-                   "long Chinese aliases use the small title size instead of byte truncation");
+            expect(s_textSize[i] == 2,
+                   "long Chinese names shrink to fit instead of byte truncation");
         }
     }
-    expect(foundLongChineseName, "long Chinese aliases are drawn in full");
+    expect(foundLongChineseName, "long Chinese names are drawn in full");
 
     s_display.bitmapCalls = 0;
     s_texts.clear();

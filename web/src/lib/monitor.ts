@@ -35,7 +35,7 @@ export class SerialMonitor {
 		onState: MonitorStateHandler
 	): Promise<void> {
 		if (!('serial' in navigator)) {
-			throw new Error('请使用支持 Web Serial 的 Chrome 或 Edge 浏览器。');
+			throw new Error('請使用支援 Web Serial 的 Chrome 或 Edge 瀏覽器。');
 		}
 		if (this.port) {
 			await this.close();
@@ -52,8 +52,8 @@ export class SerialMonitor {
 
 		this.port = port;
 		this.closing = false;
-		onState(true, '串口已连接（115200 bps）');
-		onLine(`[${timestamp()}] --- 串口已连接（115200 bps）`);
+		onState(true, '串列埠已連接（115200 bps）');
+		onLine(`[${timestamp()}] --- 串列埠已連接（115200 bps）`);
 
 		this.readTask = this.pump(port, onLine, onState);
 	}
@@ -86,7 +86,7 @@ export class SerialMonitor {
 		} catch (e) {
 			if (!this.closing) {
 				const msg = e instanceof Error ? e.message : String(e);
-				onLine(`[${timestamp()}] --- 串口断开：${msg}`);
+				onLine(`[${timestamp()}] --- 串列埠中斷：${msg}`);
 			}
 		} finally {
 			if (buffer.trim().length > 0) {
@@ -106,14 +106,14 @@ export class SerialMonitor {
 					// device already unplugged or rebooted
 				}
 				this.port = null;
-				onState(false, '串口已断开（如果刚重启开发板，可等待 1 秒后重新连接）');
+				onState(false, '串列埠已中斷（如剛重啟開發板，可等 1 秒後重新連接）');
 			}
 		}
 	}
 
 	async send(command: string, onLine?: MonitorLineHandler, logLabel?: string): Promise<void> {
 		if (!this.port || !this.port.writable) {
-			throw new Error('串口尚未连接。');
+			throw new Error('串列埠尚未連接。');
 		}
 		const trimmed = command.trim();
 		if (!trimmed) return;
@@ -150,7 +150,7 @@ export class SerialMonitor {
 		}
 		this.port = null;
 		this.closing = false;
-		onLine?.(`[${timestamp()}] --- 串口已手动断开`);
-		onState?.(false, '串口已断开');
+		onLine?.(`[${timestamp()}] --- 串列埠已手動中斷`);
+		onState?.(false, '串列埠已中斷');
 	}
 }

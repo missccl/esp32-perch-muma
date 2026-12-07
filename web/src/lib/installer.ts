@@ -171,12 +171,12 @@ export class Installer {
 		if (!this.port) throw new Error('No port selected');
 
 		try {
-			onLog(`--- 正在连接（以 ${SLOW_BAUD} 同步，随后切换到 ${FAST_BAUD}）`);
+			onLog(`--- 正在連接（以 ${SLOW_BAUD} 同步，隨後切換到 ${FAST_BAUD}）`);
 			return await this.attemptConnect(FAST_BAUD, onLog);
 		} catch (e) {
 			// `chip` is only set once sync succeeded and the magic value was read.
 			const answered = this.loader?.chip != null;
-			onLog(`--- 连接失败：${e instanceof Error ? e.message : String(e)}`);
+			onLog(`--- 連接失敗：${e instanceof Error ? e.message : String(e)}`);
 			await this.teardown();
 
 			if (!answered) {
@@ -185,7 +185,7 @@ export class Installer {
 				throw e instanceof Error ? e : new Error(String(e));
 			}
 
-			onLog(`--- 设备已响应，但 ${FAST_BAUD} 波特率不稳定；改用 ${SLOW_BAUD} 重试`);
+			onLog(`--- 裝置已回應，但 ${FAST_BAUD} 鮑率不穩定；改用 ${SLOW_BAUD} 重試`);
 			return await this.attemptConnect(SLOW_BAUD, onLog);
 		}
 	}
@@ -235,7 +235,7 @@ export class Installer {
 		image: Uint8Array,
 		onProgress: (fraction: number) => void
 	): Promise<void> {
-		if (!this.loader) throw new Error('尚未连接设备');
+		if (!this.loader) throw new Error('尚未連接裝置');
 
 		await this.loader.writeFlash({
 			fileArray: [{ data: image, address: board.imageOffset }],
@@ -252,10 +252,10 @@ export class Installer {
 
 	/** Wipe the whole flash, including any firmware written by an earlier install. */
 	async erase(onLog: (line: string) => void): Promise<void> {
-		if (!this.loader) throw new Error('尚未连接设备');
-		onLog('--- 正在擦除整片闪存');
+		if (!this.loader) throw new Error('尚未連接裝置');
+		onLog('--- 正在清除整片快閃記憶體');
 		await this.loader.eraseFlash();
-		onLog('--- 闪存已擦除');
+		onLog('--- 快閃記憶體已清除');
 	}
 
 	/**

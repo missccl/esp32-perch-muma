@@ -82,9 +82,9 @@ int main() {
     if (openFont("assets/fonts/NotoSansSC.ttf") != FT_Err_Ok) return 3;
     s_ready = true;
 
-    chineseTextDrawBuffer(s_pixels, 480, 64, 0, 0, 3, 0xFFFF, 0x0000, "远东山雀");
+    chineseTextDrawBuffer(s_pixels, 480, 64, 0, 0, 3, 0xFFFF, 0x0000, "遠東山雀");
     const int cachedWidth = chineseTextWidth("模式", 2);
-    const int mixedWidth = chineseTextWidth("独奏", 2);
+    const int mixedWidth = chineseTextWidth("獨奏", 2);
     if (mixedWidth != cachedWidth) {
         std::cerr << "FAIL: uncached glyph uses the stale title size: expected "
                   << cachedWidth << ", got " << mixedWidth << "\n";

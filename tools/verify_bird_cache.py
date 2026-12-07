@@ -75,7 +75,8 @@ for field in ("entry.zh", "entry.scientific", "entry.authority"):
     require(field in lookup, f"cache lookup must reject incomplete display data: {field}")
 require("entry.speciesIndex < -1" in lookup,
         "cache lookup must allow complete no-synthesis entries at -1 and reject invalid lower indices")
-require("暂无资料" in lookup, "cache lookup must reject placeholder text instead of displaying it")
+require("暫無資料" in lookup and "暂无资料" in lookup,
+        "cache lookup must reject placeholder text instead of displaying it")
 require("rename" in body(source, "bool cacheWriterFinish"),
         "finish must commit with rename")
 require("meta.part" in source and "sticker.part" in source,
