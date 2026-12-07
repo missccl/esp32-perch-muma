@@ -19,7 +19,8 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Res
 from PIL import Image, ImageOps
 
 APP_DIR = Path(__file__).resolve().parent
-CACHE_DIR = Path(os.environ.get("PERCH_CACHE_DIR", APP_DIR / "cache"))
+os.environ.setdefault("BIRDNET_APP_DATA", "/tmp/birdnet-data")
+CACHE_DIR = Path(os.environ.get("PERCH_CACHE_DIR", "/tmp/perch-cache"))
 API_TOKEN = os.environ.get("PERCH_API_TOKEN", "").strip()
 
 DATA_SNAPSHOT = "fb4463b12e2d93c7dfc4335a1fc92203fb9173df"
@@ -369,3 +370,20 @@ def api_sticker(filename: str, x_perch_token: str | None = Header(default=None))
     if not path.exists():
         raise HTTPException(status_code=404, detail="Sticker not cached")
     return Response(content=path.read_bytes(), media_type="application/octet-stream")
+
+
+def _warmup_model() -> None:
+    try:
+        get_model()
+        print("Perch BirdNET v2.4 model ready", flush=True)
+    except Exception as exc:
+        print(f"Perch BirdNET warmup error: {exc}", flush=True)
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    # Pre-warm the 51.7 MB BirdNET model in the background so port 7860 starts
+    # answering Hugging Face Spaces health checks immediately.
+    threading.Thread(target=_warmup_model, daemon=True).start()
+    uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("PORT", "7860")))
