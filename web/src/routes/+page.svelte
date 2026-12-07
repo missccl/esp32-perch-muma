@@ -75,9 +75,10 @@
 	let monitorCopied = false;
 	let formatConfirm = false;
 
-	// Wi-Fi NVS provisioning over USB Serial
+	// Wi-Fi & Cloud BirdNET Server NVS provisioning over USB Serial
 	let wifiSsid = '';
 	let wifiPass = '';
+	let cloudServerUrl = '';
 	let wifiNote = '';
 	let wifiError = '';
 
@@ -322,6 +323,17 @@
 		} else if (line.includes('link: ip=')) {
 			const ip = line.split('link: ip=')[1]?.trim();
 			if (ip) wifiNote = `开发板已连上 Wi-Fi，IP：${ip}（局域网地址 perch.local:8765）`;
+		} else if (line.includes('SERVER_SET_OK cleared')) {
+			wifiNote = '已清除云端服务器地址，开发板将使用局域网识别主机模式。';
+		} else if (line.includes('SERVER_SET_OK url=')) {
+			const url = line.split('SERVER_SET_OK url=')[1]?.trim();
+			wifiNote = `云端识别服务器已保存到 NVS：${url}`;
+		} else if (line.includes('SERVER_SET_ERROR')) {
+			wifiError = '服务器 URL 无效（必须以 https:// 或 http:// 开头）。';
+		} else if (line.includes('CLOUD_TEST_OK')) {
+			wifiNote = '云端 BirdNET 服务器连接成功（HTTP 200）！可以拔掉 USB 去花园使用了。';
+		} else if (line.includes('CLOUD_TEST_ERROR')) {
+			wifiError = `云端测试失败：${line.split('CLOUD_TEST_ERROR')[1]?.trim() ?? '请查看下方日志'}`;
 		}
 		queueMicrotask(() => {
 			if (monitorEl) monitorEl.scrollTop = monitorEl.scrollHeight;
@@ -429,6 +441,58 @@
 			await monitor.send('PERCH_WIFI_CLEAR', appendMonitorLine);
 		} catch (e) {
 			wifiError = e instanceof Error ? e.message : '清除 Wi-Fi 配置失败。';
+		}
+	}
+
+	async function saveCloudServer() {
+		wifiError = '';
+		wifiNote = '';
+		const url = cloudServerUrl.trim().replace(/\/+$/, '');
+		if (!url) {
+			wifiError = '请输入云端服务器 URL（例如 https://你的用户名-perch-birdnet.hf.space）。';
+			return;
+		}
+		if (!/^https?:\/\//i.test(url)) {
+			wifiError = '服务器地址必须以 https:// 或 http:// 开头。';
+			return;
+		}
+		if (new TextEncoder().encode(url).length > 160) {
+			wifiError = '服务器地址超过 160 字节限制。';
+			return;
+		}
+		if (!(await ensureMonitorOpen())) return;
+		wifiNote = '正在将云端服务器地址写入开发板 NVS…';
+		try {
+			await monitor.send(
+				`PERCH_SERVER_SET ${encodeHex(url)}`,
+				appendMonitorLine,
+				`PERCH_SERVER_SET url=${url}`
+			);
+		} catch (e) {
+			wifiError = e instanceof Error ? e.message : '保存云端服务器地址失败。';
+		}
+	}
+
+	async function clearCloudServer() {
+		wifiError = '';
+		if (!(await ensureMonitorOpen())) return;
+		wifiNote = '正在清除云端服务器地址…';
+		try {
+			await monitor.send('PERCH_SERVER_SET -', appendMonitorLine);
+			cloudServerUrl = '';
+		} catch (e) {
+			wifiError = e instanceof Error ? e.message : '清除云端服务器失败。';
+		}
+	}
+
+	async function testCloudServer() {
+		wifiError = '';
+		if (!(await ensureMonitorOpen())) return;
+		wifiNote = '正在通过开发板 Wi-Fi 测试云端服务器 /health（若 Space 正在唤醒可能需要 15–30 秒）…';
+		try {
+			await monitor.send('PERCH_CLOUD_TEST', appendMonitorLine);
+		} catch (e) {
+			wifiError = e instanceof Error ? e.message : '发送云端测试命令失败。';
 		}
 	}
 
@@ -739,12 +803,12 @@
 		</section>
 
 		<section class="step" id="wifi">
-			<h2><span class="num">05</span> Wi-Fi 配网（保存到 NVS）</h2>
+			<h2><span class="num">05</span> Wi-Fi 与云端识别服务器配置（保存到 NVS）</h2>
 			<p>
-				开发板将 Wi-Fi 凭据保存在板载 NVS 中，无需重新编译固件。除了在此通过 USB 写入外，
-				当设备尚未配置 Wi-Fi 时，开机也会自动在 240 × 240 屏幕上显示配网二维码（手机扫码连接
+				开发板将 Wi-Fi 凭据与可选的云端 BirdNET 服务器地址保存在板载 NVS 中，无需重新编译固件。
+				未配置 Wi-Fi 时，开机也会自动在 240 × 240 屏幕上显示配网二维码（手机扫码连接
 				<span class="mono">Perch-XXXX</span> 热点并访问 <span class="mono">http://192.168.4.1</span>；
-				若在花园离线使用，短按 BOOT 或触摸屏即可跳过）。
+				短按 BOOT 或触摸屏可跳过）。
 			</p>
 			<div class="field-grid">
 				<label>
@@ -773,7 +837,7 @@
 					保存 Wi-Fi 到开发板
 				</button>
 				<button on:click={queryWifiStatus} disabled={monitorBusy || cardBusy}>
-					查询当前 Wi-Fi
+					查询当前配置
 				</button>
 				<button on:click={showWifiQrPortal} disabled={monitorBusy || cardBusy}>
 					屏幕显示配网二维码
@@ -782,9 +846,37 @@
 					清除已保存 Wi-Fi
 				</button>
 			</div>
+
+			<div class="field-grid">
+				<label style="grid-column: 1 / -1;">
+					<span>云端 BirdNET 服务器 URL（零室内电脑模式，可选 · 支持 Hugging Face Spaces / Cloud Run）</span>
+					<input
+						type="url"
+						bind:value={cloudServerUrl}
+						maxlength="160"
+						autocomplete="off"
+						placeholder="https://你的用户名-perch-birdnet.hf.space"
+					/>
+				</label>
+			</div>
+			<div class="actions">
+				<button class="primary" on:click={saveCloudServer} disabled={monitorBusy || cardBusy}>
+					保存云端服务器
+				</button>
+				<button on:click={testCloudServer} disabled={monitorBusy || cardBusy}>
+					测试云端连接
+				</button>
+				<button on:click={clearCloudServer} disabled={monitorBusy || cardBusy}>
+					清除服务器（改回局域网）
+				</button>
+			</div>
+			<p class="note">
+				配置云端 URL 后，按下 BOOT 或触摸屏会直接通过板载 ES8311 麦克风录音 3 秒并上传至云端 BirdNET v2.4 识别，无需运行室内电脑。
+				部署教程见仓库 <a href="{REPO_URL}/tree/main/cloud/huggingface-space">cloud/huggingface-space</a>。
+			</p>
 			{#if wifiError}
 				<div class="notice warn">
-					<strong>Wi-Fi 配置错误</strong>
+					<strong>配置错误</strong>
 					<p class="mono errline">{wifiError}</p>
 				</div>
 			{/if}

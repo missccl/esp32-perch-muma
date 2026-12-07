@@ -8,6 +8,7 @@
 
 #include "board_config.h"
 #include "chinese_text.h"
+#include "cloud_client.h"
 #include "display.h"
 #include "mic_input.h"
 #include "radar_ui.h"
@@ -179,7 +180,7 @@ void fontReceiverPoll() {
     while (Serial.available()) {
         const char c = (char)Serial.read();
         if (c != '\n') {
-            if (line.length() < 256) line += c;
+            if (line.length() < 384) line += c;
             continue;
         }
         line.trim();
@@ -201,6 +202,7 @@ void fontReceiverPoll() {
         } else if (line == "PERCH_WIFI_GET") {
             line = "";
             wifiPortalPrintStatus();
+            wifiPortalPrintServerUrl();
         } else if (line.startsWith("PERCH_WIFI_SET ")) {
             char hexSsid[80] = {0};
             char hexPass[144] = {0};
@@ -220,6 +222,17 @@ void fontReceiverPoll() {
         } else if (line == "PERCH_WIFI_PORTAL") {
             line = "";
             wifiPortalStart();
+        } else if (line == "PERCH_SERVER_GET") {
+            line = "";
+            wifiPortalPrintServerUrl();
+        } else if (line.startsWith("PERCH_SERVER_SET ")) {
+            String hexUrl = line.substring(17);
+            hexUrl.trim();
+            line = "";
+            wifiPortalSetServerFromHex(hexUrl.c_str());
+        } else if (line == "PERCH_CLOUD_TEST") {
+            line = "";
+            cloudTestHealth();
         } else if (line == "PERCH_REBOOT") {
             line = "";
             Serial.println("PERCH_REBOOTING");

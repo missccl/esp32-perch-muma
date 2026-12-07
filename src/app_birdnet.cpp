@@ -10,6 +10,7 @@
 #include "board_config.h"
 #include "buttons.h"
 #include "chorus.h"
+#include "cloud_client.h"
 #include "display.h"
 #include "galaxy.h"
 #include "mic_input.h"
@@ -107,6 +108,42 @@ void acceptResult(const LinkResult& result) {
     drawResult(result);
 }
 
+char s_cloudError[64] = {0};
+
+void acceptCloudResult(const LinkResult& result, const CacheEntry& cloudEntry) {
+    if (result.confidence > s_bestConfidence) s_bestConfidence = result.confidence;
+    CacheEntry displayEntry = cloudEntry;
+    CacheEntry cached;
+    if (cacheLookup(result.scientificName, result.mapVersion, cached) == CACHE_HIT) {
+        displayEntry = cached;
+    }
+    displayEntry.speciesIndex = result.speciesIndex;
+
+    const bool playable = result.speciesIndex >= 0 && result.speciesIndex < SPECIES_COUNT;
+    s_resultHasSynthesis = playable;
+    if (playable) {
+        chorusSetSlot(result.speciesIndex + 1);
+        chorusSetMode(MODE_CHORUS);
+        galaxySetSpecies(result.speciesIndex);
+        audioRestorePlayback();
+        audioSetVolume(BIRDNET_RESULT_VOLUME);
+        chorusSetEnabled(true);
+        audioSetRunning(true);
+    } else {
+        audioEnterSafeSilence();
+        galaxySetSpecies(-1);
+    }
+
+    const char* uiStatus = nullptr;
+    if (!playable) {
+        uiStatus = "暂无该鸟合成音";
+    } else if (!displayEntry.hasSticker) {
+        uiStatus = "云端识别（无贴纸）";
+    }
+    setState(RESULT);
+    resultUiDraw(displayEntry, result.confidence, uiStatus);
+}
+
 void captureAndUpload() {
     uint8_t* window = micWindowBuffer();
     if (!window) {
@@ -130,6 +167,23 @@ void captureAndUpload() {
     s_inferStarted = millis();
     setState(UPLOADING);
     linkLog("app: onboard ES8311 record end");
+
+    if (wifiServerUrlConfigured()) {
+        setState(INFERRING);
+        LinkResult cloudResult;
+        CacheEntry cloudEntry;
+        s_cloudError[0] = '\0';
+        if (cloudRecognizePcm(window, bytes, cloudResult, cloudEntry,
+                              s_cloudError, sizeof(s_cloudError))) {
+            acceptCloudResult(cloudResult, cloudEntry);
+        } else {
+            s_errorDetail = s_cloudError[0] ? s_cloudError : "云端识别失败";
+            setState(SAFE_SILENCE);
+            audioEnterSafeSilence();
+        }
+        return;
+    }
+
     if (!linkSendPcm(window, bytes, serviceRadar)) {
         s_errorDetail = "未连接识别主机";
         setState(SAFE_SILENCE);
