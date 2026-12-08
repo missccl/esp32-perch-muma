@@ -5,6 +5,7 @@
 #include <NetworkClient.h>
 #include <NetworkClientSecure.h>
 #include <WiFi.h>
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -48,21 +49,56 @@ void setErr(char* errBuf, size_t errCap, const char* msg) {
     if (errBuf && errCap) snprintf(errBuf, errCap, "%s", msg);
 }
 
+bool makeSafeName(const char* scientific, char* out, size_t cap) {
+    if (!scientific || !out || cap < 2) return false;
+    size_t len = 0;
+    bool sep = false;
+    for (const uint8_t* p = (const uint8_t*)scientific; *p && len + 1 < cap; p++) {
+        const uint8_t c = *p;
+        if (isalnum(c) || c == '_' || c == '.' || c == '-') {
+            out[len++] = (char)c;
+            sep = false;
+        } else if (!sep) {
+            out[len++] = '_';
+            sep = true;
+        }
+    }
+    out[len] = '\0';
+    return len > 0 && isalpha((unsigned char)out[0]);
+}
+
 bool downloadAndCacheSticker(const String& baseUrl, const String& stickerPath,
                              const LinkResult& result, const CacheEntry& entry,
                              const char* stickerCrcHex) {
-    if (!sdCardMounted() || !stickerPath.length() || !result.scientificName[0]) return false;
+    if (!sdCardMounted()) {
+        Serial.println("cloud: sticker skip (TF card not mounted)");
+        return false;
+    }
+    if (!stickerPath.length() || !result.scientificName[0]) return false;
+
+    char safeName[48];
+    if (!makeSafeName(result.scientificName, safeName, sizeof(safeName))) {
+        Serial.printf("cloud: sticker skip (invalid name '%s')\n", result.scientificName);
+        return false;
+    }
 
     uint32_t expectedCrc = 0;
-    if (!stickerCrcHex || sscanf(stickerCrcHex, "%8lx", &expectedCrc) != 1) return false;
+    if (!stickerCrcHex || sscanf(stickerCrcHex, "%8lx", &expectedCrc) != 1) {
+        Serial.printf("cloud: sticker skip (bad crc '%s')\n", stickerCrcHex ? stickerCrcHex : "");
+        return false;
+    }
 
     const String url = baseUrl + stickerPath;
+    Serial.printf("cloud: GET sticker %s -> /birds/%s\n", url.c_str(), safeName);
     size_t written = 0;
     {
         NetworkClient plainClient;
         NetworkClientSecure tlsClient;
         HTTPClient http;
-        if (!beginHttp(http, plainClient, tlsClient, url)) return false;
+        if (!beginHttp(http, plainClient, tlsClient, url)) {
+            Serial.println("cloud: sticker http.begin failed");
+            return false;
+        }
 
         const int code = http.GET();
         if (code != 200) {
@@ -78,8 +114,9 @@ bool downloadAndCacheSticker(const String& baseUrl, const String& stickerPath,
             return false;
         }
 
-        if (!cacheWriterBegin(CACHE_FILE_STICKER, result.scientificName,
+        if (!cacheWriterBegin(CACHE_FILE_STICKER, safeName,
                               CACHE_STICKER_BYTES, expectedCrc)) {
+            Serial.printf("cloud: cacheWriterBegin(sticker, %s) failed\n", safeName);
             http.end();
             return false;
         }
@@ -99,6 +136,7 @@ bool downloadAndCacheSticker(const String& baseUrl, const String& stickerPath,
             const int n = stream->readBytes(s_stickerBuf, capped);
             if (n <= 0) break;
             if (!cacheWriterWrite(s_stickerBuf, (size_t)n)) {
+                Serial.println("cloud: cacheWriterWrite(sticker) failed");
                 cacheWriterAbort();
                 http.end();
                 return false;
@@ -109,9 +147,16 @@ bool downloadAndCacheSticker(const String& baseUrl, const String& stickerPath,
     }
 
     if (written != CACHE_STICKER_BYTES || !cacheWriterFinish()) {
+        Serial.printf("cloud: sticker finish failed written=%u expected=%u\n",
+                      (unsigned)written, (unsigned)CACHE_STICKER_BYTES);
         cacheWriterAbort();
         return false;
     }
+
+    const bool missingAuth = !entry.authority[0] ||
+                             !strcmp(entry.authority, "暫無資料") ||
+                             !strcmp(entry.authority, "暂无资料");
+    const char* safeAuthority = missingAuth ? "unknown" : entry.authority;
 
     const int metaLen = snprintf(
         s_metaBuf, sizeof(s_metaBuf),
@@ -140,18 +185,21 @@ bool downloadAndCacheSticker(const String& baseUrl, const String& stickerPath,
         result.scientificName,
         entry.zh,
         entry.en,
-        entry.authority[0] ? entry.authority : "暫無資料");
+        safeAuthority);
     if (metaLen <= 0 || (size_t)metaLen >= sizeof(s_metaBuf)) return false;
 
     const uint32_t metaCrc = crc32Update(0, (const uint8_t*)s_metaBuf, (size_t)metaLen);
-    if (!cacheWriterBegin(CACHE_FILE_META, result.scientificName, (uint32_t)metaLen, metaCrc)) {
+    if (!cacheWriterBegin(CACHE_FILE_META, safeName, (uint32_t)metaLen, metaCrc)) {
+        Serial.printf("cloud: cacheWriterBegin(meta, %s) failed\n", safeName);
         return false;
     }
     if (!cacheWriterWrite((const uint8_t*)s_metaBuf, (size_t)metaLen) || !cacheWriterFinish()) {
+        Serial.println("cloud: cacheWriterFinish(meta) failed");
         cacheWriterAbort();
         return false;
     }
-    Serial.printf("cloud: cached sticker+meta for %s on TF\n", result.scientificName);
+    Serial.printf("cloud: cached sticker+meta for %s (%s) on TF\n",
+                  result.scientificName, safeName);
     return true;
 }
 }  // namespace
