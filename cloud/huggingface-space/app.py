@@ -39,8 +39,9 @@ RGB565_BYTES = 224 * 224 * 2
 MISSING = "暫無資料"
 
 NON_BIRD_LABELS = {
-    "human vocal", "human non-vocal", "human humming",
+    "human vocal", "human non-vocal", "human humming", "human whistle",
     "engine", "power tools", "siren", "dog", "cat",
+    "fireworks", "gun", "noise", "environmental",
 }
 
 SPECIES_ALIASES = {
@@ -62,6 +63,8 @@ SPECIES_ALIASES = {
     "cecropis striolata": "Cecropis daurica",
     "streptopelia chinensis": "Spilopelia chinensis",
 }
+
+REVERSE_ALIASES = {v.lower(): k for k, v in SPECIES_ALIASES.items()}
 
 app = FastAPI(title="Perch BirdNET Cloud")
 
@@ -100,7 +103,16 @@ def load_species_map() -> dict:
 
 
 def lookup_species_index(scientific: str) -> int:
-    return load_species_map()["by_name"].get(normalize_scientific(scientific), -1)
+    by_name = load_species_map()["by_name"]
+    key = normalize_scientific(scientific)
+    if key in by_name:
+        return by_name[key]
+    for alt in (SPECIES_ALIASES.get(key, ""), REVERSE_ALIASES.get(key, "")):
+        if alt:
+            alt_key = normalize_scientific(alt)
+            if alt_key in by_name:
+                return by_name[alt_key]
+    return -1
 
 
 def get_model():
@@ -241,7 +253,7 @@ def recognize_pcm(pcm: bytes) -> dict:
         with _model_lock:
             predictions = model.predict(
                 str(wav_path),
-                top_k=5,
+                top_k=10,
                 n_workers=1,
                 default_confidence_threshold=0.0,
             )
@@ -267,7 +279,8 @@ def recognize_pcm(pcm: bytes) -> dict:
 
     birds = [
         c for c in candidates
-        if normalize_scientific(c["scientific"]) not in NON_BIRD_LABELS
+        if " " in normalize_scientific(c["scientific"])
+        and normalize_scientific(c["scientific"]) not in NON_BIRD_LABELS
     ]
     selected = max(birds or candidates, key=lambda c: c["confidence"])
 
@@ -277,7 +290,7 @@ def recognize_pcm(pcm: bytes) -> dict:
     raw_zh = re.sub(r"〔[^〕]*〕", "", str(raw_zh).replace("(共鳥)", "䳍"))
     zh = clean_line(raw_zh)
     en = clean_line(names.get("en") or selected["english"])
-    authority = clean_line((species_row or {}).get("authority") or MISSING)
+    authority = clean_line((species_row or {}).get("authority") or "unknown")
     sticker_path, sticker_crc = ensure_sticker_rgb565(selected["scientific"], sticker_row)
     slug = safe_name(selected["scientific"])
 
