@@ -14,6 +14,9 @@
 #endif
 #include "ui.h"
 
+// mbedTLS TLS 1.3 handshakes + HTTPS client need more than the default 8 KB loopTask stack.
+size_t getArduinoLoopTaskStackSize(void) { return 24576; }
+
 void setup() {
     Serial.setRxBufferSize(4096);
     Serial.begin(115200);

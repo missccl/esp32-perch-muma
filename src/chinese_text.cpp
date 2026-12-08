@@ -28,7 +28,19 @@ FT_StreamRec s_stream = {};
 bool s_ready = false;
 bool s_sdMounted = false;
 uint32_t s_fontWeight = 400;
+#ifdef ESP_PLATFORM
+uint16_t* s_pixels = nullptr;
+uint16_t* ensureTextPixelBuffer() {
+    if (!s_pixels) {
+        s_pixels = (uint16_t*)heap_caps_malloc(
+            480 * 64 * sizeof(uint16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    }
+    return s_pixels;
+}
+#else
 uint16_t s_pixels[480 * 64];
+uint16_t* ensureTextPixelBuffer() { return s_pixels; }
+#endif
 char s_sdLog[1024] = "";
 size_t s_sdLogLen = 0;
 
@@ -470,16 +482,18 @@ void chineseTextDrawBuffer(uint16_t* pixels, int bufferWidth, int bufferHeight,
 
 void chineseTextDraw(int16_t x, int16_t y, uint8_t size, uint16_t fg, uint16_t bg,
                      const char* text) {
+    uint16_t* pixels = ensureTextPixelBuffer();
+    if (!pixels) return;
     int height = 0;
-    const int width = renderText(s_pixels, 480, 64, 0, 0, size, fg, bg, text, &height);
+    const int width = renderText(pixels, 480, 64, 0, 0, size, fg, bg, text, &height);
 #if LYREBIRD_DEBUG_TOUCH
     if (y >= 384) Serial.printf("font direct: x=%d y=%d w=%d h=%d\n", x, y, width, height);
 #endif
     if (width > 0) {
         for (int row = 1; row < height; row++) {
-            memmove(s_pixels + row * width, s_pixels + row * 480,
+            memmove(pixels + row * width, pixels + row * 480,
                     (size_t)width * sizeof(uint16_t));
         }
-        displayGfx().draw16bitRGBBitmap(x, y, s_pixels, width, height);
+        displayGfx().draw16bitRGBBitmap(x, y, pixels, width, height);
     }
 }

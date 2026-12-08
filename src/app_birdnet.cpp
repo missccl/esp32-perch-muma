@@ -109,15 +109,18 @@ void acceptResult(const LinkResult& result) {
 }
 
 char s_cloudError[64] = {0};
+LinkResult s_cloudResult;
+CacheEntry s_cloudEntry;
+CacheEntry s_displayEntry;
+CacheEntry s_cachedEntry;
 
 void acceptCloudResult(const LinkResult& result, const CacheEntry& cloudEntry) {
     if (result.confidence > s_bestConfidence) s_bestConfidence = result.confidence;
-    CacheEntry displayEntry = cloudEntry;
-    CacheEntry cached;
-    if (cacheLookup(result.scientificName, result.mapVersion, cached) == CACHE_HIT) {
-        displayEntry = cached;
+    s_displayEntry = cloudEntry;
+    if (cacheLookup(result.scientificName, result.mapVersion, s_cachedEntry) == CACHE_HIT) {
+        s_displayEntry = s_cachedEntry;
     }
-    displayEntry.speciesIndex = result.speciesIndex;
+    s_displayEntry.speciesIndex = result.speciesIndex;
 
     const bool playable = result.speciesIndex >= 0 && result.speciesIndex < SPECIES_COUNT;
     s_resultHasSynthesis = playable;
@@ -137,11 +140,11 @@ void acceptCloudResult(const LinkResult& result, const CacheEntry& cloudEntry) {
     const char* uiStatus = nullptr;
     if (!playable) {
         uiStatus = "暫無該鳥合成音";
-    } else if (!displayEntry.hasSticker) {
+    } else if (!s_displayEntry.hasSticker) {
         uiStatus = "雲端識別（無貼紙）";
     }
     setState(RESULT);
-    resultUiDraw(displayEntry, result.confidence, uiStatus);
+    resultUiDraw(s_displayEntry, result.confidence, uiStatus);
 }
 
 void captureAndUpload() {
@@ -169,13 +172,14 @@ void captureAndUpload() {
     linkLog("app: onboard ES8311 record end");
 
     if (wifiServerUrlConfigured()) {
+        // Release I2S TX DMA buffers during the HTTPS TLS handshake so mbedTLS
+        // has maximum internal DRAM headroom; acceptCloudResult restores playback.
+        audioEnterSafeSilence();
         setState(INFERRING);
-        LinkResult cloudResult;
-        CacheEntry cloudEntry;
         s_cloudError[0] = '\0';
-        if (cloudRecognizePcm(window, bytes, cloudResult, cloudEntry,
+        if (cloudRecognizePcm(window, bytes, s_cloudResult, s_cloudEntry,
                               s_cloudError, sizeof(s_cloudError))) {
-            acceptCloudResult(cloudResult, cloudEntry);
+            acceptCloudResult(s_cloudResult, s_cloudEntry);
         } else {
             s_errorDetail = s_cloudError[0] ? s_cloudError : "雲端識別失敗";
             setState(SAFE_SILENCE);
