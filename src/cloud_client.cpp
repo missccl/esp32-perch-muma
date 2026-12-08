@@ -18,7 +18,7 @@
 #include "wifi_portal.h"
 
 namespace {
-uint8_t s_stickerBuf[2048];
+uint8_t s_stickerBuf[4096];
 char s_metaBuf[1024];
 CacheEntry s_existingEntry;
 
@@ -122,19 +122,28 @@ bool downloadAndCacheSticker(const String& baseUrl, const String& stickerPath,
         }
 
         WiFiClient* stream = http.getStreamPtr();
-        const uint32_t deadline = millis() + 25000;
+        const uint32_t startedAt = millis();
+        const uint32_t deadline = startedAt + 30000;
         while (written < CACHE_STICKER_BYTES && (int32_t)(millis() - deadline) < 0) {
-            const size_t avail = stream->available();
+            const int avail = stream->available();
+            if (avail < 0) break;
             if (avail == 0) {
                 if (!http.connected()) break;
                 delay(5);
                 continue;
             }
-            const size_t toRead = avail > sizeof(s_stickerBuf) ? sizeof(s_stickerBuf) : avail;
+            const size_t toRead = (size_t)avail > sizeof(s_stickerBuf)
+                ? sizeof(s_stickerBuf) : (size_t)avail;
             const size_t capped = (written + toRead > CACHE_STICKER_BYTES)
                 ? (CACHE_STICKER_BYTES - written) : toRead;
-            const int n = stream->readBytes(s_stickerBuf, capped);
-            if (n <= 0) break;
+            // Use bulk Client::read(buf, len) — Stream::readBytes() reads 1 byte
+            // at a time through mbedTLS (~350 B/s) and times out on 100 KB stickers.
+            const int n = stream->read(s_stickerBuf, capped);
+            if (n < 0) break;
+            if (n == 0) {
+                delay(5);
+                continue;
+            }
             if (!cacheWriterWrite(s_stickerBuf, (size_t)n)) {
                 Serial.println("cloud: cacheWriterWrite(sticker) failed");
                 cacheWriterAbort();
@@ -143,6 +152,9 @@ bool downloadAndCacheSticker(const String& baseUrl, const String& stickerPath,
             }
             written += (size_t)n;
         }
+        Serial.printf("cloud: sticker stream done written=%u/%u in %lu ms\n",
+                      (unsigned)written, (unsigned)CACHE_STICKER_BYTES,
+                      (unsigned long)(millis() - startedAt));
         http.end();
     }
 
