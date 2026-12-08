@@ -9,10 +9,18 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <esp_heap_caps.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+
 #include "chinese_text.h"
 #include "wifi_portal.h"
 
 namespace {
+uint8_t s_stickerBuf[2048];
+char s_metaBuf[1024];
+CacheEntry s_existingEntry;
+
 uint32_t crc32Update(uint32_t crc, const uint8_t* data, size_t length) {
     crc = ~crc;
     while (length--) {
@@ -48,65 +56,65 @@ bool downloadAndCacheSticker(const String& baseUrl, const String& stickerPath,
     uint32_t expectedCrc = 0;
     if (!stickerCrcHex || sscanf(stickerCrcHex, "%8lx", &expectedCrc) != 1) return false;
 
-    NetworkClient plainClient;
-    NetworkClientSecure tlsClient;
-    HTTPClient http;
     const String url = baseUrl + stickerPath;
-    if (!beginHttp(http, plainClient, tlsClient, url)) return false;
-
-    const int code = http.GET();
-    if (code != 200) {
-        Serial.printf("cloud: sticker HTTP %d\n", code);
-        http.end();
-        return false;
-    }
-
-    const int contentLen = http.getSize();
-    if (contentLen > 0 && (size_t)contentLen != CACHE_STICKER_BYTES) {
-        Serial.printf("cloud: sticker unexpected size %d\n", contentLen);
-        http.end();
-        return false;
-    }
-
-    if (!cacheWriterBegin(CACHE_FILE_STICKER, result.scientificName,
-                          CACHE_STICKER_BYTES, expectedCrc)) {
-        http.end();
-        return false;
-    }
-
-    WiFiClient* stream = http.getStreamPtr();
-    uint8_t buf[2048];
     size_t written = 0;
-    const uint32_t deadline = millis() + 25000;
-    while (written < CACHE_STICKER_BYTES && (int32_t)(millis() - deadline) < 0) {
-        const size_t avail = stream->available();
-        if (avail == 0) {
-            if (!http.connected()) break;
-            delay(5);
-            continue;
-        }
-        const size_t toRead = avail > sizeof(buf) ? sizeof(buf) : avail;
-        const size_t capped = (written + toRead > CACHE_STICKER_BYTES)
-            ? (CACHE_STICKER_BYTES - written) : toRead;
-        const int n = stream->readBytes(buf, capped);
-        if (n <= 0) break;
-        if (!cacheWriterWrite(buf, (size_t)n)) {
-            cacheWriterAbort();
+    {
+        NetworkClient plainClient;
+        NetworkClientSecure tlsClient;
+        HTTPClient http;
+        if (!beginHttp(http, plainClient, tlsClient, url)) return false;
+
+        const int code = http.GET();
+        if (code != 200) {
+            Serial.printf("cloud: sticker HTTP %d\n", code);
             http.end();
             return false;
         }
-        written += (size_t)n;
+
+        const int contentLen = http.getSize();
+        if (contentLen > 0 && (size_t)contentLen != CACHE_STICKER_BYTES) {
+            Serial.printf("cloud: sticker unexpected size %d\n", contentLen);
+            http.end();
+            return false;
+        }
+
+        if (!cacheWriterBegin(CACHE_FILE_STICKER, result.scientificName,
+                              CACHE_STICKER_BYTES, expectedCrc)) {
+            http.end();
+            return false;
+        }
+
+        WiFiClient* stream = http.getStreamPtr();
+        const uint32_t deadline = millis() + 25000;
+        while (written < CACHE_STICKER_BYTES && (int32_t)(millis() - deadline) < 0) {
+            const size_t avail = stream->available();
+            if (avail == 0) {
+                if (!http.connected()) break;
+                delay(5);
+                continue;
+            }
+            const size_t toRead = avail > sizeof(s_stickerBuf) ? sizeof(s_stickerBuf) : avail;
+            const size_t capped = (written + toRead > CACHE_STICKER_BYTES)
+                ? (CACHE_STICKER_BYTES - written) : toRead;
+            const int n = stream->readBytes(s_stickerBuf, capped);
+            if (n <= 0) break;
+            if (!cacheWriterWrite(s_stickerBuf, (size_t)n)) {
+                cacheWriterAbort();
+                http.end();
+                return false;
+            }
+            written += (size_t)n;
+        }
+        http.end();
     }
-    http.end();
 
     if (written != CACHE_STICKER_BYTES || !cacheWriterFinish()) {
         cacheWriterAbort();
         return false;
     }
 
-    char metaBuf[1024];
     const int metaLen = snprintf(
-        metaBuf, sizeof(metaBuf),
+        s_metaBuf, sizeof(s_metaBuf),
         "formatVersion=1\n"
         "mapVersion=%s\n"
         "speciesIndex=%ld\n"
@@ -133,13 +141,13 @@ bool downloadAndCacheSticker(const String& baseUrl, const String& stickerPath,
         entry.zh,
         entry.en,
         entry.authority[0] ? entry.authority : "暫無資料");
-    if (metaLen <= 0 || (size_t)metaLen >= sizeof(metaBuf)) return false;
+    if (metaLen <= 0 || (size_t)metaLen >= sizeof(s_metaBuf)) return false;
 
-    const uint32_t metaCrc = crc32Update(0, (const uint8_t*)metaBuf, (size_t)metaLen);
+    const uint32_t metaCrc = crc32Update(0, (const uint8_t*)s_metaBuf, (size_t)metaLen);
     if (!cacheWriterBegin(CACHE_FILE_META, result.scientificName, (uint32_t)metaLen, metaCrc)) {
         return false;
     }
-    if (!cacheWriterWrite((const uint8_t*)metaBuf, (size_t)metaLen) || !cacheWriterFinish()) {
+    if (!cacheWriterWrite((const uint8_t*)s_metaBuf, (size_t)metaLen) || !cacheWriterFinish()) {
         cacheWriterAbort();
         return false;
     }
@@ -173,28 +181,37 @@ bool cloudRecognizePcm(const uint8_t* pcm, size_t pcmBytes,
 
     const String baseUrl(baseUrlBuf);
     const String url = baseUrl + "/api/recognize";
-    Serial.printf("cloud: POST %s (%u bytes)\n", url.c_str(), (unsigned)pcmBytes);
+    Serial.printf("cloud: POST %s (%u bytes) heap=%u internal=%u stackFree=%u\n",
+                  url.c_str(), (unsigned)pcmBytes,
+                  (unsigned)ESP.getFreeHeap(),
+                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                  (unsigned)uxTaskGetStackHighWaterMark(nullptr));
 
-    NetworkClient plainClient;
-    NetworkClientSecure tlsClient;
-    HTTPClient http;
-    if (!beginHttp(http, plainClient, tlsClient, url)) {
-        setErr(errBuf, errCap, "雲端連線初始化失敗");
-        return false;
-    }
-    http.addHeader("Content-Type", "application/octet-stream");
-    const int code = http.POST((uint8_t*)pcm, pcmBytes);
-    if (code != 200) {
-        Serial.printf("cloud: recognize HTTP error %d (%s)\n",
-                      code, http.errorToString(code).c_str());
+    String body;
+    {
+        NetworkClient plainClient;
+        NetworkClientSecure tlsClient;
+        HTTPClient http;
+        if (!beginHttp(http, plainClient, tlsClient, url)) {
+            setErr(errBuf, errCap, "雲端連線初始化失敗");
+            return false;
+        }
+        http.addHeader("Content-Type", "application/octet-stream");
+        const int code = http.POST((uint8_t*)pcm, pcmBytes);
+        if (code != 200) {
+            Serial.printf("cloud: recognize HTTP error %d (%s)\n",
+                          code, http.errorToString(code).c_str());
+            http.end();
+            setErr(errBuf, errCap, code <= 0 ? "雲端網絡逾時" : "雲端識別返回錯誤");
+            return false;
+        }
+        body = http.getString();
         http.end();
-        setErr(errBuf, errCap, code <= 0 ? "雲端網絡逾時" : "雲端識別返回錯誤");
-        return false;
     }
-
-    const String body = http.getString();
-    http.end();
-    Serial.printf("cloud: response len=%u\n", (unsigned)body.length());
+    Serial.printf("cloud: response len=%u internal=%u stackFree=%u\n",
+                  (unsigned)body.length(),
+                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                  (unsigned)uxTaskGetStackHighWaterMark(nullptr));
 
     bool okFlag = false;
     bool hasSticker = false;
@@ -254,9 +271,8 @@ bool cloudRecognizePcm(const uint8_t* pcm, size_t pcmBytes,
 
     outResult.cacheStatus = 1;
     if (sdCardMounted()) {
-        CacheEntry existing;
-        if (cacheLookup(outResult.scientificName, outResult.mapVersion, existing) == CACHE_HIT) {
-            outEntry = existing;
+        if (cacheLookup(outResult.scientificName, outResult.mapVersion, s_existingEntry) == CACHE_HIT) {
+            outEntry = s_existingEntry;
             outResult.cacheStatus = 0;
         } else if (hasSticker && stickerPath.length()) {
             if (downloadAndCacheSticker(baseUrl, stickerPath, outResult, outEntry, stickerCrc)) {

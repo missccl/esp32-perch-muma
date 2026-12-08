@@ -2,6 +2,7 @@
 #include "galaxy.h"
 
 #include <Arduino.h>
+#include <esp_heap_caps.h>
 #include <math.h>
 
 #include "display.h"
@@ -274,7 +275,7 @@ struct Trail {
     uint32_t lastMs = 0;       // when this tag last sounded
 };
 
-static Trail s_trail[TRAIL_TAGS];
+static Trail* s_trail = nullptr;
 
 struct Strike {
     // The *bird*, not a position: the cross is resolved from that bird's current head
@@ -479,10 +480,14 @@ void galaxyInit(int x, int y, int w, int h) {
     if (s_strikeDash < 1) s_strikeDash = 1;
     if (s_strikeGap < 1) s_strikeGap = 1;
 
+    if (!s_trail) {
+        s_trail = (Trail*)heap_caps_calloc(TRAIL_TAGS, sizeof(Trail),
+                                           MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    }
     // The native 480x480 layout needs a canvas larger than the original board's
     // internal RAM budget. Allocate it from the ESP32-S3R8's octal PSRAM.
     s_canvas = new PsramCanvas(s_w, s_h, s_x, s_y);
-    s_ready = s_canvas && s_canvas->begin();
+    s_ready = s_trail && s_canvas && s_canvas->begin();
     if (!s_ready) {
         delete s_canvas;
         s_canvas = nullptr;
@@ -497,11 +502,13 @@ void galaxyInit(int x, int y, int w, int h) {
 }
 
 void galaxyReset() {
-    for (auto& t : s_trail) {
-        t.n = 0;
-        t.head = 0;
-        t.songAge = 0;
-        t.lastMs = 0;
+    if (s_trail) {
+        for (int i = 0; i < TRAIL_TAGS; i++) {
+            s_trail[i].n = 0;
+            s_trail[i].head = 0;
+            s_trail[i].songAge = 0;
+            s_trail[i].lastMs = 0;
+        }
     }
     for (auto& st : s_strike) st.live = false;
     memset(s_sangMs, 0, sizeof(s_sangMs));

@@ -18,7 +18,20 @@ const uint16_t C_HEAD = rgb565(24, 132, 156);
 const uint16_t C_TEXT = RGB565_WHITE;
 const uint16_t C_ACCENT = RGB565_YELLOW;
 const uint16_t C_RULE = rgb565(32, 200, 208);
+#ifdef ESP_PLATFORM
+uint16_t* s_footerPixels = nullptr;
+uint16_t* ensureFooterPixels() {
+    if (!s_footerPixels) {
+        s_footerPixels = (uint16_t*)heap_caps_malloc(
+            board::LCD_WIDTH * RESULT_FOOTER_H * sizeof(uint16_t),
+            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    }
+    return s_footerPixels;
+}
+#else
 uint16_t s_footerPixels[board::LCD_WIDTH * RESULT_FOOTER_H];
+uint16_t* ensureFooterPixels() { return s_footerPixels; }
+#endif
 
 void panelFrame(int16_t x, int16_t y, int16_t width, int16_t height) {
     displayGfx().fillRect(x, y, width, 4, C_RULE);
@@ -44,6 +57,7 @@ void scaleSticker(uint16_t* pixels) {
 }
 
 void centerFooterVisible() {
+    if (!s_footerPixels) return;
     int top = RESULT_FOOTER_H;
     int bottom = -1;
     for (int y = 0; y < RESULT_FOOTER_H; y++) {
@@ -171,13 +185,14 @@ void resultUiDraw(const CacheEntry& entry, float confidence, const char* status)
     const int footerWidth2 = uiTextWidth(footer, 2);
     const uint8_t footerSize = footerWidth2 > 0 && footerWidth2 < footerLimit ? 2 : 1;
     const int footerWidth = footerSize == 2 ? footerWidth2 : uiTextWidth(footer, footerSize);
-    if (chineseTextReady() && footerWidth > 0 && footerWidth < footerLimit) {
+    uint16_t* footerPixels = ensureFooterPixels();
+    if (chineseTextReady() && footerPixels && footerWidth > 0 && footerWidth < footerLimit) {
         const int footerX = (board::LCD_WIDTH - footerWidth) / 2;
-        for (int i = 0; i < board::LCD_WIDTH * RESULT_FOOTER_H; i++) s_footerPixels[i] = C_BG;
-        chineseTextDrawBuffer(s_footerPixels, board::LCD_WIDTH, RESULT_FOOTER_H,
+        for (int i = 0; i < board::LCD_WIDTH * RESULT_FOOTER_H; i++) footerPixels[i] = C_BG;
+        chineseTextDrawBuffer(footerPixels, board::LCD_WIDTH, RESULT_FOOTER_H,
                               footerX, 2, footerSize, C_TEXT, C_BG, footer);
         centerFooterVisible();
-        displayGfx().draw16bitRGBBitmap(0, RESULT_FOOTER_Y, s_footerPixels,
+        displayGfx().draw16bitRGBBitmap(0, RESULT_FOOTER_Y, footerPixels,
                                         board::LCD_WIDTH, RESULT_FOOTER_H);
     } else {
         const int footerX = footerWidth > 0 && footerWidth < footerLimit
