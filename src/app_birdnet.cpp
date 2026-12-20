@@ -15,6 +15,7 @@
 #include "galaxy.h"
 #include "mic_input.h"
 #include "radar_ui.h"
+#include "record_button_gesture.h"
 #include "result_ui.h"
 #include "ui.h"
 #include "wifi_portal.h"
@@ -29,6 +30,7 @@ float s_bestConfidence = 0.0f;
 uint8_t s_window = 0;
 const char* s_errorDetail = nullptr;
 bool s_resultHasSynthesis = false;
+RecordButtonGesture s_recordButton;
 
 RadarPhase radarPhase(AppBirdnetState state) {
     switch (state) {
@@ -243,6 +245,7 @@ void appBirdnetButton() {
 
 void appBirdnetLoop() {
     if (wifiPortalIsActive()) {
+        s_recordButton.reset();
         buttonsUpdate();
         const bool saved = wifiPortalLoop();
         const bool skipped = btnWasPressed(BTN_BOOT) || btnWasPressed(BTN_TOUCH);
@@ -258,13 +261,30 @@ void appBirdnetLoop() {
     chorusTick();
     linkService();
     buttonsUpdate();
-    // BOOT is the record key. Touch is the second key: on a result it switches
-    // chorus and solo, and everywhere else it does the same record click.
-    if (btnWasPressed(BTN_BOOT)) {
-        Serial.printf("app: boot press, state=%d\n", (int)s_state);
+    const uint32_t now = millis();
+    const bool bootPressed = btnWasPressed(BTN_BOOT);
+    const RecordButtonGesture::Action action = bootPressed
+        ? s_recordButton.press(now) : s_recordButton.poll(now);
+    if (action == RecordButtonGesture::WIFI_SETUP) {
+        if (s_state == UPLOADING || s_state == INFERRING) linkAbort();
+        chorusSetEnabled(false);
+        audioSetRunning(false);
+        audioEnterSafeSilence();
+        galaxySetSpecies(-1);
+        s_resultHasSynthesis = false;
+        s_window = 0;
+        s_bestConfidence = 0.0f;
+        s_errorDetail = nullptr;
+        s_state = RADAR_IDLE;
+        wifiPortalStart();
+        return;
+    }
+    if (action == RecordButtonGesture::RECORD) {
+        Serial.printf("app: boot click, state=%d\n", (int)s_state);
         appBirdnetButton();
     }
     if (btnWasPressed(BTN_TOUCH)) {
+        s_recordButton.reset();
         Serial.printf("app: touch press, state=%d\n", (int)s_state);
         if (s_state == RESULT && s_resultHasSynthesis) {
             chorusSetMode(chorusMode() == MODE_SOLO ? MODE_CHORUS : MODE_SOLO);

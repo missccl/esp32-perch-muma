@@ -324,7 +324,7 @@
 			const ip = line.split('link: ip=')[1]?.trim();
 			if (ip) wifiNote = `開發板已連上 Wi-Fi，IP：${ip}（區域網絡位址 perch.local:8765）`;
 		} else if (line.includes('SERVER_SET_OK cleared')) {
-			wifiNote = '已清除雲端伺服器位址，開發板將改用區域網絡識別主機模式。';
+			wifiNote = '已還原預設雲端伺服器。';
 		} else if (line.includes('SERVER_SET_OK url=')) {
 			const url = line.split('SERVER_SET_OK url=')[1]?.trim();
 			wifiNote = `雲端識別伺服器已儲存到 NVS：${url}`;
@@ -476,12 +476,12 @@
 	async function clearCloudServer() {
 		wifiError = '';
 		if (!(await ensureMonitorOpen())) return;
-		wifiNote = '正在清除雲端伺服器位址…';
+		wifiNote = '正在還原預設雲端伺服器…';
 		try {
 			await monitor.send('PERCH_SERVER_SET -', appendMonitorLine);
 			cloudServerUrl = '';
 		} catch (e) {
-			wifiError = e instanceof Error ? e.message : '清除雲端伺服器失敗。';
+			wifiError = e instanceof Error ? e.message : '還原預設雲端伺服器失敗。';
 		}
 	}
 
@@ -805,10 +805,10 @@
 		<section class="step" id="wifi">
 			<h2><span class="num">05</span> Wi-Fi 與雲端識別伺服器設定（儲存到 NVS）</h2>
 			<p>
-				開發板會將 Wi-Fi 憑證及可選的雲端 BirdNET 伺服器位址儲存於板載 NVS 中，無需重新編譯韌體。
+				開發板會將 Wi-Fi 憑證及自訂雲端 BirdNET 伺服器位址儲存於板載 NVS 中，無需重新編譯韌體。
 				未設定 Wi-Fi 時，開機亦會自動在 240 × 240 螢幕上顯示配網二維碼（手機掃碼連接
 				<span class="mono">Perch-XXXX</span> 熱點並瀏覽 <span class="mono">http://192.168.4.1</span>；
-				短按 BOOT 或輕觸螢幕可略過）。
+				短按 BOOT 或輕觸螢幕可略過）。在待機或結果畫面快速連按 BOOT 三次亦可開啟配網。
 			</p>
 			<div class="field-grid">
 				<label>
@@ -849,7 +849,7 @@
 
 			<div class="field-grid">
 				<label style="grid-column: 1 / -1;">
-					<span>雲端 BirdNET 伺服器 URL（零室內電腦模式，可選 · 支援 Hugging Face Spaces / Cloud Run）</span>
+					<span>自訂雲端 BirdNET 伺服器 URL（只需在更換伺服器時設定）</span>
 					<input
 						type="url"
 						bind:value={cloudServerUrl}
@@ -867,11 +867,12 @@
 					測試雲端連接
 				</button>
 				<button on:click={clearCloudServer} disabled={monitorBusy || cardBusy}>
-					清除伺服器（改回區域網絡）
+					還原預設伺服器
 				</button>
 			</div>
 			<p class="note">
-				設定雲端 URL 後，按下 BOOT 或觸控螢幕會直接透過板載 ES8311 咪高峰錄音 3 秒並上傳至雲端 BirdNET v2.4 識別，無需運行室內電腦。
+				預設伺服器為 <span class="mono">https://huggingfaced-chan-perch-zh.hf.space</span>。
+				按下 BOOT 或觸控螢幕會透過板載 ES8311 咪高峰錄音 3 秒並上傳至雲端 BirdNET v2.4 識別，無需運行室內電腦。
 				部署教學見儲存庫 <a href="{REPO_URL}/tree/main/cloud/huggingface-space">cloud/huggingface-space</a>。
 			</p>
 			{#if wifiError}

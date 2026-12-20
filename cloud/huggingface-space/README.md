@@ -38,9 +38,7 @@ gcloud run deploy perch-birdnet \
 
 ## Connect Your SpotPear Board
 
-1. Open the online web installer and flash the latest firmware.
-2. In **Step 05（Wi-Fi 與雲端識別伺服器設定）** — or via the phone **QR Code** portal on the board — enter:
-   - Your 2.4 GHz garden Wi-Fi SSID & password
-   - **雲端 BirdNET 伺服器 URL:** `https://<your-hf-username>-perch-birdnet.hf.space`
+1. Open the online web installer and flash the latest firmware. It defaults to `https://huggingfaced-chan-perch-zh.hf.space`.
+2. Set your 2.4 GHz Wi-Fi SSID and password in **Step 05（Wi-Fi 與雲端識別伺服器設定）** or the board's phone QR-code portal. To use your own server instead, enter its URL in Step 05 of the online installer. The restore button removes the override and returns to the built-in server.
 3. Click **測試雲端連接** to verify `CLOUD_TEST_OK code=200`.
 4. Unplug USB, take the SpotPear board into your garden, and press **BOOT** or tap the screen to record 3 seconds and identify birds!

@@ -15,6 +15,7 @@
 
 namespace {
 constexpr const char* NVS_NAMESPACE = "perch_wifi";
+constexpr const char* DEFAULT_SERVER_URL = "https://huggingfaced-chan-perch-zh.hf.space";
 constexpr uint16_t DNS_PORT = 53;
 
 DNSServer s_dns;
@@ -159,11 +160,9 @@ button.sec{background:#fff;color:#10161f;border-color:#b9c2ce;margin-left:8px}
 <input id="ssid" name="ssid" required maxlength="32" autocomplete="off" placeholder="輸入 Wi-Fi 名稱">
 <label for="pass">Wi-Fi 密碼 (開放網絡可留空)</label>
 <input id="pass" name="pass" type="password" maxlength="64" autocomplete="off" placeholder="輸入密碼">
-<label for="server">雲端 BirdNET 伺服器 URL (可選，留空用區域網絡主機)</label>
-<input id="server" name="server" type="url" maxlength="160" autocomplete="off" placeholder="https://用戶名稱-perch-birdnet.hf.space">
 <button type="submit">儲存並連線</button>
 </form>
-<p class="hint">填寫 Hugging Face Spaces / Cloud Run 位址後，無需室內電腦即可在花園直接識鳥。</p>
+<p class="hint">裝置預設使用雲端 BirdNET；如需更換伺服器，請使用線上安裝程式。</p>
 </main>
 <script>
 async function scan(){
@@ -225,20 +224,18 @@ void handleScan() {
 void handleSave() {
     String ssid = s_http.arg("ssid");
     String pass = s_http.arg("pass");
-    String server = s_http.arg("server");
     ssid.trim();
-    server.trim();
-    if (!ssid.length() || ssid.length() > 32 || pass.length() > 64 || server.length() > 160) {
+    if (!ssid.length() || ssid.length() > 32 || pass.length() > 64) {
         s_http.send(400, "text/html; charset=utf-8",
                     "<!doctype html><meta charset=utf-8><body style='font-family:sans-serif;padding:20px'>"
                     "<h2>輸入參數無效</h2><p><a href='/'>返回重試</a></p></body>");
         return;
     }
-    wifiConfigSave(ssid.c_str(), pass.c_str());
-    if (server.length() > 0) {
-        wifiServerUrlSave(server.c_str());
+    if (!wifiConfigSave(ssid.c_str(), pass.c_str())) {
+        s_http.send(500, "text/plain; charset=utf-8", "儲存 Wi-Fi 設定失敗，請重試。");
+        return;
     }
-    Serial.printf("wifi: saved via portal ssid=%s server=%s\n", ssid.c_str(), server.c_str());
+    Serial.printf("wifi: saved via portal ssid=%s\n", ssid.c_str());
     s_http.send(200, "text/html; charset=utf-8",
                 "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
                 "<body style='font-family:sans-serif;padding:24px;color:#10161f'>"
@@ -306,12 +303,14 @@ bool wifiConfigHasSsid() {
 bool wifiServerUrlLoad(char* url, size_t cap) {
     if (url && cap) url[0] = '\0';
     Preferences prefs;
-    if (!prefs.begin(NVS_NAMESPACE, true)) return false;
-    String s = prefs.getString("server", "");
-    prefs.end();
+    String s;
+    if (prefs.begin(NVS_NAMESPACE, true)) {
+        s = prefs.getString("server", "");
+        prefs.end();
+    }
     s.trim();
     while (s.endsWith("/")) s.remove(s.length() - 1);
-    if (!s.length()) return false;
+    if (!s.length()) s = DEFAULT_SERVER_URL;
     if (url && cap) snprintf(url, cap, "%s", s.c_str());
     return true;
 }

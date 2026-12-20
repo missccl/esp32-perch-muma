@@ -48,6 +48,14 @@ require("micRecordWindow(" in source and "linkSendPcm(" in source,
         "app must capture 3-second onboard ES8311 PCM window and upload via linkSendPcm")
 require("wifiPortalStart" in source and "wifiPortalIsActive" in source and "wifiPortalLoop" in source,
         "app must launch and service the QR-code Wi-Fi portal when unconfigured")
+portal = read("src/wifi_portal.cpp")
+load_server = body(portal, "bool wifiServerUrlLoad")
+require('https://huggingfaced-chan-perch-zh.hf.space' in portal
+        and 'prefs.getString("server", "")' in load_server
+        and 'if (!s.length()) s = DEFAULT_SERVER_URL' in load_server,
+        "server must default to the built-in URL while preserving saved overrides")
+require('s_http.arg("server")' not in portal,
+        "the Wi-Fi portal must not change the installer-managed server override")
 require("linkPoll" in source, "app must poll recognition results")
 require("linkService();" in body(source, "void appBirdnetLoop"),
         "main loop must service WiFi and mDNS even while idle")
@@ -114,6 +122,9 @@ require("appBirdnetSetup" in main and "appBirdnetLoop" in main,
 loop = body(main, "void loop()")
 require("appBirdnetLoop" in loop, "main loop must poll BirdNET")
 app_loop = body(source, "void appBirdnetLoop")
+require("s_recordButton.press(now)" in app_loop and "s_recordButton.poll(now)" in app_loop
+        and "RecordButtonGesture::WIFI_SETUP" in app_loop and "wifiPortalStart()" in app_loop,
+        "BOOT triple-click must open the Wi-Fi portal before starting a recording")
 require("chorusTick" in app_loop, "result mode must keep scheduling Lyrebird notes")
 require("new " not in app_loop, "main loop must not allocate memory per frame")
 require("s_state == RESULT && s_resultHasSynthesis" in app_loop,
